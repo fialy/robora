@@ -1,0 +1,31 @@
+[package]
+name = "learning_skills_core"
+version = "0.1.0"
+edition = "2024"
+license.workspace = true
+description = "GPUI-free data model for learning-skills-app"
+
+[dependencies]
+unicode-segmentation = "1.14"
+# Markdown reading (tables, task lists, strikethrough). No HTML renderer.
+pulldown-cmark = { version = "0.13", default-features = false }
+# Slugs of new notes.
+uuid = { version = "1", features = ["v4"] }
+# Export's file names (format::export): one form for "é" typed two ways,
+# and Unicode case folding for names a drive treats as one.
+unicode-normalization = "0.1"
+unicase = "2.9"
+
+# Syntax colours for code blocks (`highlight`): syntect's grammars plus
+# bat's extras via two-face, on syntect's pure-Rust regex engine. Only the
+# desktop and the phone turn it on; Neovim and the plain core don't pay
+# for the grammars.
+syntect = { version = "5.3", default-features = false, features = ["default-fancy"], optional = true }
+two-face = { version = "0.5.3", default-features = false, features = ["syntect-default-fancy"], optional = true }
+
+[features]
+highlight = ["dep:syntect", "dep:two-face"]
+
+[dev-dependencies]
+# The same version the store's and hub's tests use (nothing new to download).
+proptest = "1"

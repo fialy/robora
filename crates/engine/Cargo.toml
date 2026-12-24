@@ -1,0 +1,39 @@
+[package]
+name = "learning_skills_engine"
+version = "0.1.0"
+edition = "2024"
+license.workspace = true
+description = "The engine every device but the Mac runs (the phone through UniFFI, Neovim through lskills-nvim): notes, Markdown and block editing, search, and sync over HTTP. Plain Rust, no GPUI."
+
+[dependencies]
+learning_skills_core = { path = "../core" }
+learning_skills_store = { path = "../store" }
+learning_skills_sync = { path = "../sync" }
+# The client side only: no server, no Bonjour advertising.
+learning_skills_net = { path = "../net", default-features = false }
+rusqlite = { version = "0.43", features = ["bundled"] }
+learning_skills_packs = { path = "../packs" }
+learning_skills_pictures = { path = "../pictures" }
+# Pack thumbnails; the formats the store already decodes.
+image = { version = "0.25", default-features = false, features = ["png", "jpeg", "gif", "webp"] }
+thiserror = "2"
+serde_json = "1"
+
+[dev-dependencies]
+# The change stamps' clock, set by the sync rules test (tests only).
+learning_skills_store = { path = "../store", features = ["test-clock"] }
+learning_skills_hub = { path = "../hub" }
+learning_skills_net = { path = "../net" }
+tempfile = "3"
+proptest = "1"
+# Tests only: the SVG helper's work in the test's own process.
+learning_skills_pictures = { path = "../pictures", features = ["render", "in-process"] }
+# Tests only: `add_file_for_tests`, for the sync rules' File blocks.
+learning_skills_engine = { path = ".", features = ["test-files"] }
+
+[features]
+# Syntax colours for code blocks (`highlight_code`): the phone turns it on;
+# Neovim doesn't carry the grammars.
+highlight = ["learning_skills_core/highlight"]
+# Tests only (a release build refuses it): `Engine::add_file_for_tests`.
+test-files = []

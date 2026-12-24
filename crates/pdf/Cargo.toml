@@ -1,0 +1,28 @@
+[package]
+name = "learning_skills_pdf"
+version = "0.1.0"
+edition = "2024"
+license.workspace = true
+
+# A page of HTML (`format::html`) printed to a paged PDF by macOS WebKit,
+# offscreen, reaching nothing (export-pdf.md). macOS only; elsewhere the
+# crate is empty.
+
+[target.'cfg(target_os = "macos")'.dependencies]
+block2 = "=0.6.2"
+objc2 = "0.6"
+objc2-foundation = { version = "=0.3.2", default-features = false, features = ["std", "NSRunLoop", "NSString", "NSURL", "NSURLRequest", "NSDate", "NSRunLoop", "NSDictionary", "NSGeometry", "NSError", "NSObject", "NSLocale", "NSValue"] }
+objc2-app-kit = { version = "=0.3.2", default-features = false, features = ["std", "NSApplication", "NSPrintInfo", "NSPrintOperation", "NSView", "NSWindow", "NSResponder", "NSGraphics", "NSRunningApplication", "objc2-core-foundation"] }
+objc2-web-kit = { version = "=0.3.2", default-features = false, features = ["std", "block2", "objc2-app-kit", "WKWebView", "WKWebViewConfiguration", "WKWebpagePreferences", "WKNavigationDelegate", "WKNavigation", "WKNavigationAction", "WKUserContentController", "WKContentRuleList", "WKContentRuleListStore", "WKPreferences", "WKWebsiteDataStore", "objc2-core-foundation"] }
+
+[dev-dependencies]
+learning_skills_core = { path = "../core", features = ["highlight"] }
+# Step 5's check: a real picture and a drawing on the page.
+learning_skills_pictures = { path = "../pictures", features = ["render", "in-process"] }
+image = { version = "0.25", default-features = false, features = ["png"] }
+base64 = "0.23"
+
+[[test]]
+name = "print"
+# WebKit lives on the main thread: this test is its own `main`.
+harness = false

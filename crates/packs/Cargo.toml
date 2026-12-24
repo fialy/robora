@@ -1,0 +1,21 @@
+[package]
+name = "learning_skills_packs"
+version = "0.1.0"
+edition = "2024"
+license.workspace = true
+description = "Packs: a note and its subtree as a zip of Markdown and pictures, to publish and to download as a copy. Local only; no network."
+
+[dependencies]
+learning_skills_core = { path = "../core" }
+learning_skills_store = { path = "../store" }
+# `svg::check_shared`, what a drawing from someone else may hold (no
+# drawing here: that's the reader's check).
+learning_skills_pictures = { path = "../pictures" }
+serde = { version = "1", features = ["derive"] }
+serde_json = { version = "1", features = ["preserve_order"] }
+sha2 = "0.10"
+regex = "1"
+zip = { version = "2", default-features = false, features = ["deflate"] }
+
+[dev-dependencies]
+image = { version = "0.25", default-features = false, features = ["png"] }

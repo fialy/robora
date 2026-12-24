@@ -1,0 +1,30 @@
+[package]
+name = "learning_skills_pictures"
+version = "0.1.0"
+edition = "2024"
+license.workspace = true
+description = "Pictures scaled down for the screen. Its own crate so it's built optimised in every profile: fast_image_resize's generic code is compiled where it's called."
+
+[dependencies]
+image = { version = "0.25", default-features = false, features = ["png", "jpeg", "gif", "webp"] }
+fast_image_resize = "5"
+sha2 = { version = "0.10", optional = true }
+libc = { version = "0.2", optional = true }
+usvg = { version = "0.46.0", default-features = false, optional = true }
+# The check every device makes (no usvg): gzip and well-formed XML.
+flate2 = "1"
+roxmltree = "0.21"
+resvg = { version = "0.46.0", default-features = false, features = ["text", "system-fonts", "memmap-fonts", "raster-images"], optional = true }
+
+[features]
+# Drawing SVGs (with the system fonts): the Mac app and its hub. Checking
+# and measuring need none of it (the store, the phone).
+# Tests only: `svg::in_process`, the helper's work done in the test.
+in-process = ["render"]
+render = ["dep:usvg", "dep:resvg", "usvg/text", "usvg/system-fonts", "usvg/memmap-fonts", "dep:sha2", "dep:libc"]
+
+# Starts itself as the SVG helper and as fake helpers, so its own main.
+[[test]]
+name = "svg_helper"
+harness = false
+required-features = ["render", "in-process"]

@@ -1,0 +1,136 @@
+[package]
+name = "learning-skills-app"
+version = "0.1.0"
+edition = "2024"
+license.workspace = true
+
+# `learning_skills_core` is the GPUI-free data model. `learning_skills_agent`
+# is the GPUI-free tool contract for the in-app Claude Code agent. UI code
+# lives in this root crate.
+[workspace]
+members = ["crates/core", "crates/agent", "crates/speech", "crates/pictures", "crates/camera", "crates/pdf", "crates/store", "crates/sync", "crates/hub", "crates/net", "crates/requests", "crates/engine", "crates/packs"]
+default-members = [".", "crates/core", "crates/agent", "crates/speech", "crates/pictures", "crates/camera", "crates/pdf", "crates/store", "crates/sync", "crates/hub", "crates/net", "crates/requests", "crates/engine", "crates/packs"]
+
+# The licence of the Mac app and of every crate it is built from, named
+# once: each of them says `license.workspace = true`. A crate that isn't
+# one of those declares none.
+[workspace.package]
+license = "GPL-3.0-or-later"
+
+[dependencies]
+# Stopping the AI: a signal to the running `claude` (already in the lock).
+libc = "0.2"
+# The AI's search: finding a word's first letter fast (already in the lock).
+memchr = "2"
+learning_skills_core = { path = "crates/core", features = ["highlight"] }
+learning_skills_store = { path = "crates/store" }
+learning_skills_sync = { path = "crates/sync" }
+# `keep_ids`: the AI's `write_note` keeps block ids as every editor does.
+learning_skills_engine = { path = "crates/engine" }
+learning_skills_hub = { path = "crates/hub" }
+learning_skills_net = { path = "crates/net" }
+learning_skills_requests = { path = "crates/requests" }
+learning_skills_packs = { path = "crates/packs" }
+learning_skills_pictures = { path = "crates/pictures", features = ["render"] }
+learning_skills_agent = { path = "crates/agent" }
+learning_skills_speech = { path = "crates/speech" }
+learning_skills_camera = { path = "crates/camera" }
+async-channel = "2"
+dirs = "7.0"
+rusqlite = { version = "0.43", features = ["bundled"] }
+serde_json = "1"
+ureq = { version = "2", features = ["json"] }
+uuid = { version = "1", features = ["v4"] }
+# Which web pages the assistant may open (`web_pages`).
+url = "2"
+# SVG pictures: the same usvg/resvg GPUI uses (one copy), with text in
+# the system fonts.
+resvg = { version = "0.46.0", default-features = false, features = ["text", "system-fonts", "memmap-fonts", "raster-images"] }
+usvg = { version = "0.46.0", default-features = false, features = ["text", "system-fonts", "memmap-fonts"] }
+# Pictures sent to the agent (`view_image`) are base64 in the MCP reply.
+base64 = "0.23"
+# Reading and decoding pictures in notes: only the formats the app takes.
+# Code-block highlighting (syntect, two-face) comes with the core's
+# `highlight` feature, shared with the phone.
+image = { version = "0.25", default-features = false, features = ["png", "jpeg", "gif", "webp"] }
+# GPUI from crates.io (github.com/zed-industries/gpui).
+gpui = "0.3"
+
+# Spell checking: macOS's own checker (NSSpellChecker), through the same
+# objc2 / objc2-app-kit / objc2-foundation GPUI's macOS backend uses (one
+# copy of each; only features are added).
+[target.'cfg(target_os = "macos")'.dependencies]
+# Export as PDF: a note's page printed by WebKit, offscreen (crates/pdf).
+learning_skills_pdf = { path = "crates/pdf" }
+objc2 = "0.6"
+objc2-foundation = { version = "=0.3.2", default-features = false, features = ["std", "NSArray", "NSRange", "NSString", "NSTextCheckingResult", "NSOrthography", "NSDictionary", "NSPathUtilities", "NSURL", "NSError", "NSDate", "NSDateFormatter", "NSFormatter", "NSData", "NSGeometry"] }
+# NSApplication and NSImage: the Dock icon of a `cargo run` (`set_dock_icon`).
+objc2-app-kit = { version = "=0.3.2", default-features = false, features = ["std", "NSSpellChecker", "NSApplication", "NSEvent", "NSResponder", "NSImage", "NSWindow", "NSBitmapImageRep", "NSImageRep"] }
+# Reading a PDF he hands the AI (src/pdf.rs, in its helper process):
+# macOS's PDFKit, the same copies; its page pictures through AppKit.
+objc2-pdf-kit = { version = "=0.3.2", default-features = false, features = ["std", "PDFDocument", "PDFPage", "objc2-app-kit"] }
+# The account's sign-in in the Keychain (src/keychain.rs): the same
+# copies, with the Keychain's features.
+objc2-security = { version = "=0.3.2", default-features = false, features = ["std", "SecBase", "SecItem"] }
+objc2-core-foundation = { version = "=0.3.2", default-features = false, features = ["std", "CFBase", "CFData", "CFDictionary", "CFString", "CFNumber"] }
+# Sign in with Google (src/web_auth.rs): the system's web sign-in window,
+# pinned to the same copies as the rest of objc2, and its block type.
+objc2-authentication-services = { version = "=0.3.2", default-features = false, features = ["std", "block2", "ASFoundation", "ASWebAuthenticationSession"] }
+block2 = "=0.6.2"
+
+[features]
+# OpenRouter as an AI provider (src/openrouter.rs), in the owner's own
+# build only: `scripts/release.sh` refuses to build with it.
+openrouter = []
+
+# GPUI's test context, for tests of how views take input (scrolling).
+[dev-dependencies]
+gpui = { version = "0.3", features = ["test-support"] }
+# Tests only: the SVG helper's work in the test's own process.
+learning_skills_pictures = { path = "crates/pictures", features = ["render", "in-process"] }
+
+[target.'cfg(not(any(target_family = "wasm", target_os = "android")))'.dependencies]
+gpui_platform = { version = "0.3", features = ["font-kit", "wayland", "x11"] }
+
+# Our crates keep line numbers, for backtraces, without full debug info.
+[profile.dev]
+debug = "line-tables-only"
+
+# Plain `cargo run` / `cargo build`: every dependency (the image decoders,
+# resvg, GPUI) optimised, so pictures decode at full speed even in a debug
+# build; our own crates stay at debug, quick to rebuild and to debug.
+# Dependencies with no debug info: theirs was most of target/debug.
+[profile.dev.package."*"]
+opt-level = 3
+debug = false
+
+# Scaling pictures (fast_image_resize, SIMD): at full speed in every
+# profile. Its generic code is compiled in this crate, so `"*"` alone
+# wouldn't cover it.
+[profile.dev.package.learning_skills_pictures]
+opt-level = 3
+
+# The camera's per-frame copying and mirroring: at full speed too.
+[profile.dev.package.learning_skills_camera]
+opt-level = 3
+
+# The everyday build to run the app in: `cargo run --profile quick`
+# (binary in target/quick). Our own crates at opt-level 1 and incremental,
+# so a change rebuilds in seconds; every dependency (GPUI, SQLite, the
+# image decoders) at full speed, built once. Modelled on quiet-md's.
+[profile.quick]
+inherits = "release"
+opt-level = 1
+incremental = true
+codegen-units = 256
+
+[profile.quick.package.learning_skills_pictures]
+opt-level = 3
+
+[profile.quick.package.learning_skills_camera]
+opt-level = 3
+
+[profile.quick.package."*"]
+opt-level = 3
+codegen-units = 16
+incremental = false

@@ -1,0 +1,18 @@
+[package]
+name = "learning_skills_camera"
+version = "0.1.0"
+edition = "2024"
+license.workspace = true
+
+[dependencies]
+async-channel = "2"
+image = { version = "0.25", default-features = false, features = ["jpeg"] }
+
+[target.'cfg(target_os = "macos")'.dependencies]
+block2 = "0.6"
+objc2 = "0.6"
+dispatch2 = "0.3"
+objc2-foundation = { version = "0.3", features = ["NSString", "NSDictionary", "NSValue", "NSError", "NSBundle", "NSObject", "NSArray"] }
+objc2-av-foundation = { version = "0.3", features = ["AVCaptureSession", "AVCaptureDevice", "AVCaptureInput", "AVCaptureOutputBase", "AVCaptureVideoDataOutput", "AVMediaFormat", "block2", "dispatch2", "objc2-core-media", "objc2-core-video"] }
+objc2-core-media = { version = "0.3", features = ["CMSampleBuffer", "objc2-core-video"] }
+objc2-core-video = { version = "0.3", features = ["CVBuffer", "CVImageBuffer", "CVPixelBuffer", "CVReturn"] }

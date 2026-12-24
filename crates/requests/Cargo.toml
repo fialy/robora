@@ -1,0 +1,10 @@
+[package]
+name = "learning_skills_requests"
+version = "0.1.0"
+edition = "2024"
+license.workspace = true
+description = "The one way a request is sent: a cut-off reply is a network error, never a panic."
+
+[dependencies]
+ureq = { version = "2.12", default-features = false, features = ["json"] }
+serde_json = { version = "1", features = ["preserve_order"] }

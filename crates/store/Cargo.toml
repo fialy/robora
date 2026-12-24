@@ -1,0 +1,25 @@
+[package]
+name = "learning_skills_store"
+version = "0.1.0"
+edition = "2024"
+license.workspace = true
+description = "The library's SQLite storage and its change log; no GPUI, no platform paths"
+
+[dependencies]
+learning_skills_core = { path = "../core" }
+rusqlite = { version = "0.43", features = ["bundled", "backup"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = { version = "1", features = ["preserve_order"] }
+uuid = { version = "1", features = ["v4", "v7"] }
+learning_skills_pictures = { path = "../pictures" }
+image = { version = "0.25", default-features = false, features = ["png", "jpeg", "gif", "webp"] }
+sha2 = "0.10"
+
+[dev-dependencies]
+# The same version the hub's tests use (nothing new to download).
+proptest = "1"
+
+[features]
+# Tests only: `set_test_clock`. Turned on from other crates'
+# dev-dependencies, never their dependencies, so no app has it.
+test-clock = []

@@ -1,0 +1,43 @@
+# Build output
+/target
+
+# The scripts' Python cache
+__pycache__/
+
+# macOS and editor leftovers
+.DS_Store
+*.swp
+*.swo
+*~
+.idea/
+.vscode/
+
+# Local settings, which may hold secrets
+.env
+.env.*
+*.env
+.netrc
+credentials*.json
+client_secret*.json
+
+# Keys, certificates and signing files
+*.pem
+*.key
+*.p12
+*.p8
+*.mobileprovision
+
+# An AI coding tool's own local files
+CLAUDE.local.md
+.claude/
+
+# A library, its side files and its backups never belong here
+*.db
+*.db-*
+*.db_*
+*.db.*
+*.sqlite
+*.sqlite-wal
+*.sqlite-shm
+*.sqlite3
+*.bak

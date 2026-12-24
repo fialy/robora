@@ -1,0 +1,14 @@
+# Seeds for failure cases proptest has generated in the past. It is
+# automatically read and these particular cases re-run before any
+# novel cases are generated.
+#
+# It is recommended to check this file in to source control so that
+# everyone who runs the test benefits from these saved cases.
+cc 6535549cf8bf5e4d43a018b0c6f1ce5a13e460056740c9529f58cdab158fa9d7 # shrinks to n = 2, actions = [Sync { dev: 1, fault: 0 }, Create { dev: 1, parent: 0 }]
+cc e3f617b542332dc3109ee931b052f9439adb1f79495222dce8cfd609b96ead6b # shrinks to n = 3, actions = [Create { dev: 0, parent: 0 }, Create { dev: 1, parent: 0 }, Sync { dev: 2, fault: 0 }, Edit { dev: 0, note: 0, block: 0 }, Sync { dev: 0, fault: 0 }, Sync { dev: 2, fault: 0 }, Edit { dev: 0, note: 0, block: 0 }, Delete { dev: 2, note: 0 }]
+cc aaa2b9c1984bcc7e6c84bd81b21104ef995ab22b887ee33880aaa6296688c56a # shrinks to n = 3, actions = [Create { dev: 2, parent: 0 }, Sync { dev: 2, fault: 3 }, Edit { dev: 2, note: 0, block: 0 }, Delete { dev: 2, note: 0 }]
+cc 7f829bda3623bceee62bad3ac8aa59e697dfd9328d8c08dbd9fde21fd6e765fa # shrinks to n = 2, actions = [Create { dev: 1, parent: 0 }, Sync { dev: 1, fault: 0 }, Edit { dev: 1, note: 0, block: 0 }, Sync { dev: 0, fault: 0 }, Sync { dev: 1, fault: 5 }, Edit { dev: 2, note: 0, block: 0 }, Delete { dev: 0, note: 0 }]
+cc 1fb024238237155cb8fc2fced7e3b21cb13e992cc84b501e850ee367bb1763a5 # shrinks to n = 2, actions = [Create { dev: 1, parent: 0 }, Sync { dev: 1, fault: 0 }, Sync { dev: 2, fault: 0 }, Edit { dev: 0, note: 0, block: 0 }, Delete { dev: 2, note: 0 }, Delete { dev: 1, note: 0 }]
+cc 98c47dd8982cd0a2d6a42552f51ebb4f8cf1fb8c42afbe233704f595e085cd5d # shrinks to n = 2, actions = [Create { dev: 2, parent: 0 }, Create { dev: 0, parent: 0 }, Sync { dev: 0, fault: 0 }, Sync { dev: 1, fault: 4 }, Edit { dev: 2, note: 0, block: 0 }, Sync { dev: 2, fault: 1 }, Edit { dev: 1, note: 2, block: 0 }, Sync { dev: 1, fault: 5 }, Create { dev: 0, parent: 0 }, Sync { dev: 0, fault: 0 }, Edit { dev: 1, note: 0, block: 1 }]
+cc 3a51d7b14c3a32cc5c6a5166d1da82479be9ccae342f2475bd63597e19e2a3c9 # shrinks to n = 2, actions = [Create { dev: 1, parent: 0 }, Sync { dev: 1, fault: 0 }, Sync { dev: 0, fault: 0 }, Delete { dev: 1, note: 0 }, Rename { dev: 2, note: 0 }]
+cc 6db341004bd1068c932d9ee249b8883d6e1f57812fd823c1d74a5f5b31469fbd # shrinks to n = 3, actions = [Create { dev: 2, parent: 0 }, Sync { dev: 2, fault: 0 }, Sync { dev: 0, fault: 0 }, Sync { dev: 1, fault: 4 }, Rename { dev: 1, note: 0 }, Delete { dev: 0, note: 0 }, Edit { dev: 1, note: 0, block: 0 }]

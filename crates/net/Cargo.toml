@@ -1,0 +1,69 @@
+[package]
+name = "learning_skills_net"
+version = "0.1.0"
+edition = "2024"
+license.workspace = true
+description = "The hub over HTTP on the local network (server, client transport) and its Bonjour advertisement"
+
+[features]
+default = ["server"]
+# The hub's HTTP server, pairing and Bonjour: the Mac app. Phones (the FFI
+# crate) build without it.
+# Finding a hub by Bonjour, without the server (Neovim's module).
+browse = ["dep:mdns-sd"]
+server = ["dep:learning_skills_hub", "dep:tiny_http", "dep:mdns-sd", "dep:learning_skills_pictures", "dep:image", "dep:uuid", "dep:rcgen", "dep:async-channel"]
+
+[dependencies]
+# Every request is sent through it (a cut-off reply is an error).
+learning_skills_requests = { path = "../requests" }
+learning_skills_store = { path = "../store" }
+learning_skills_sync = { path = "../sync" }
+# The one pack-id rule (`is_pack_id`), shared with the server and the link.
+learning_skills_packs = { path = "../packs" }
+learning_skills_hub = { path = "../hub", optional = true }
+rusqlite = { version = "0.43", features = ["bundled"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = { version = "1", features = ["preserve_order"] }
+tiny_http = { version = "0.12", optional = true }
+# HTTPS with rustls (ring) and Mozilla's roots; plain http only on the LAN
+# and loopback (client.rs).
+ureq = { version = "2.12", default-features = false, features = ["json", "tls"] }
+rustls = { version = "0.23", default-features = false, features = ["std", "tls12", "ring"] }
+url = "2"
+mdns-sd = { version = "0.13", optional = true }
+# Also PKCE for signing in with Google (oauth.rs), so not only the server's.
+sha2 = "0.10"
+# The upgrade's proof that a key is the paired hub's (pairing.rs, hub-tls.md §5).
+hmac = "0.12"
+base64 = "0.22"
+getrandom = "0.2"
+learning_skills_pictures = { path = "../pictures", features = ["render"], optional = true }
+image = { version = "0.25", default-features = false, features = ["png", "jpeg", "gif", "webp"], optional = true }
+uuid = { version = "1", features = ["v4"], optional = true }
+# The Mac's key and its self-signed certificate (tls.rs), the hub's only.
+rcgen = { version = "0.13", default-features = false, features = ["ring"], optional = true }
+async-channel = { version = "2", optional = true }
+
+[dev-dependencies]
+learning_skills_hub = { path = "../hub" }
+# Tests only: the SVG helper's work in the test's own process.
+learning_skills_pictures = { path = "../pictures", features = ["render", "in-process"] }
+image = { version = "0.25", default-features = false, features = ["png", "jpeg", "gif", "webp"] }
+learning_skills_core = { path = "../core" }
+ureq = { version = "2.12", default-features = false, features = ["json", "tls"] }
+# A test certificate made for each run (tests/tls.rs); no key in the repo.
+rcgen = { version = "0.13", default-features = false, features = ["ring", "pem"] }
+# Tests only: a small PNG that says it's a huge picture (already built for the pictures crate).
+flate2 = "1"
+
+[[example]]
+name = "client"
+required-features = ["server"]
+
+[[example]]
+name = "hub"
+required-features = ["server"]
+
+[[test]]
+name = "browse"
+required-features = ["server", "browse"]

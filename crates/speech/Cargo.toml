@@ -1,0 +1,40 @@
+[package]
+name = "learning_skills_speech"
+version = "0.1.0"
+edition = "2024"
+license.workspace = true
+description = "Dictation via SFSpeechRecognizer. macOS-only; stubbed on other platforms."
+
+# Real FFI deps (objc2-speech, objc2-avf-audio, objc2-foundation) land with
+# the recognizer impl in a follow-up; the public API is settled here so the
+# UI can be wired now.
+[dependencies]
+async-channel = "2"
+
+[target.'cfg(target_os = "macos")'.dependencies]
+block2 = "0.6"
+objc2 = "0.6"
+objc2-foundation = { version = "0.3", features = ["NSLocale", "NSString", "NSError", "NSBundle", "NSDictionary", "NSArray", "NSURL", "NSValue", "NSLinguisticTagger", "NSOrthography"] }
+objc2-avf-audio = { version = "0.3", features = [
+    "AVAudioEngine",
+    "AVAudioNode",
+    "AVAudioIONode",
+    "AVAudioBuffer",
+    "AVAudioTime",
+    "AVAudioFormat",
+    "AVAudioTypes",
+    "AVAudioRecorder",
+    "AVAudioPlayer",
+    "AVAudioSettings",
+    "AVSpeechSynthesis",
+    "block2",
+] }
+objc2-speech = { version = "0.3", features = [
+    "SFSpeechRecognizer",
+    "SFSpeechRecognitionRequest",
+    "SFSpeechRecognitionResult",
+    "SFSpeechRecognitionTask",
+    "SFTranscription",
+    "block2",
+    "objc2-avf-audio",
+] }
