@@ -2,6 +2,8 @@
 
 Robora for Mac is a notes and study app, written in Rust on [GPUI](https://crates.io/crates/gpui). Robora for Mac is open source.
 
+![Robora for Mac: a note with a diagram, and the assistant beside it](assets/screenshot.png)
+
 - **Notes in a tree.** A note can have notes under it. Notes link to each other, and a note lists the notes that link to it. Headings, lists, to-dos, tables, code, pictures and audio; search over every note.
 - **Study sessions.** A clock keeps time while you work through your notes, and remembers which ones you opened.
 - **An AI panel, if you want one.** It works with an assistant you install yourself. Nothing else in the app needs it.
