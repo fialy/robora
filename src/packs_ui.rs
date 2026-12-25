@@ -572,9 +572,9 @@ fn first_run_page(card: AnyElement, footer: &[&'static str]) -> AnyElement {
                 .mt(px(20.))
                 .text_size(px(22.))
                 .font_weight(FontWeight::MEDIUM)
-                .child("Learn for yourself, not for the test."),
+                .child("Stop losing what you learn in long AI chats."),
         )
-        .child(div().mt(px(8.)).text_size(px(15.)).text_color(color::muted_foreground()).child("Write what you learn in your own words, and come back to it."))
+        .child(div().mt(px(8.)).text_size(px(15.)).text_color(color::muted_foreground()).child("Robora turns a skill into a tree you can practice."))
         .child(
             dialog::surface("first-run-card").mt(px(24.)).w(px(400.)).p(px(20.)).child(card),
         )

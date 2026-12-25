@@ -31,7 +31,7 @@ pub const FIRST_RUN_META: [(&str, &str); 5] = [
 const NOTES: [(&str, &str); 6] = [
     (
         "Welcome",
-        "Learn for yourself, not for the test. Write what you learn in your own words, and come back to it in study sessions.\n\n\
+        "Stop losing what you learn in long AI chats. Robora turns a skill into a tree you can practice.\n\n\
          Everything you write is kept on this Mac, in one file. Settings ({key:app.settings}) \u{2192} About shows where it is, and **Back up now** makes a dated copy next to it.\n\n\
          Start here:\n\n\
          - {1}\n\

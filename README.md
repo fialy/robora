@@ -1,6 +1,8 @@
 # Robora for Mac
 
-Robora for Mac is a notes and study app, written in Rust on [GPUI](https://crates.io/crates/gpui). Robora for Mac is open source.
+**Stop losing what you learn in long AI chats.** Robora turns a skill into a tree you can practice.
+
+Robora for Mac is a notes and study app, written in Rust on [GPUI](https://crates.io/crates/gpui). It is open source.
 
 ![Robora for Mac: a note with a diagram, and the assistant beside it](assets/screenshot.png)
 
