@@ -532,6 +532,7 @@ fn a_stopped_turns_later_calls_are_refused_and_change_nothing(cx: &mut TestAppCo
             ("write_note", json!({ "id_or_slug": s, "markdown": "written after the stop" })),
             ("create_note", json!({ "title": "SYNC TEST made after the stop" })),
             ("add_svg", json!({ "note": s, "svg": "<svg xmlns='http://www.w3.org/2000/svg' width='4' height='4'/>" })),
+            ("add_page", json!({ "note": s, "title": "T", "html": "<!DOCTYPE html><title>T</title></html>" })),
             ("run_command", json!({ "id": "note.rename", "args": { "note": s, "title": "SYNC TEST renamed after the stop" } })),
             ("run_command", json!({ "id": "edit.insert_at_cursor", "args": { "markdown": "typed after the stop" } })),
             ("delete_note", json!({ "id_or_slug": s })),

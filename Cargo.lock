@@ -3137,6 +3137,7 @@ dependencies = [
  "learning_skills_core",
  "learning_skills_engine",
  "learning_skills_hub",
+ "learning_skills_lesson",
  "learning_skills_net",
  "learning_skills_packs",
  "learning_skills_pdf",
@@ -3145,6 +3146,7 @@ dependencies = [
  "learning_skills_speech",
  "learning_skills_store",
  "learning_skills_sync",
+ "learning_skills_video",
  "libc",
  "memchr",
  "objc2 0.6.5",
@@ -3229,6 +3231,20 @@ dependencies = [
  "proptest",
  "rusqlite",
  "sha2 0.10.9",
+]
+
+[[package]]
+name = "learning_skills_lesson"
+version = "0.1.0"
+dependencies = [
+ "block2 0.6.2",
+ "libc",
+ "objc2 0.6.5",
+ "objc2-app-kit 0.3.2",
+ "objc2-foundation 0.3.2",
+ "objc2-web-kit",
+ "serde_json",
+ "url",
 ]
 
 [[package]]
@@ -3348,6 +3364,18 @@ dependencies = [
  "learning_skills_store",
  "rusqlite",
  "serde_json",
+]
+
+[[package]]
+name = "learning_skills_video"
+version = "0.1.0"
+dependencies = [
+ "block2 0.6.2",
+ "objc2 0.6.5",
+ "objc2-app-kit 0.3.2",
+ "objc2-foundation 0.3.2",
+ "objc2-web-kit",
+ "url",
 ]
 
 [[package]]

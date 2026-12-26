@@ -58,6 +58,7 @@ impl Editor {
             pop = pop.child(
                 MenuItem::new("msg-link-open", "Open").on_click(cx.listener(move |ed, _, _, cx| ed.open_link_from_menu(&hit, LinkOpen::Here, cx))),
             );
+            pop = pop.children(super::link_open::browser_row("msg-link-browser", &l.hit, cx));
             let address = l.address.clone();
             pop = pop
                 .child(MenuItem::new("msg-link-copy", "Copy Link Address").on_click(cx.listener(move |ed, _, _, cx| {

@@ -1,11 +1,13 @@
 //! Where a click on a link goes (link-schemes.md), for every way of
-//! following one: a click, the menu's Open, and Vim's Enter and gx. Only
+//! following one: a click, the menu's Open, and Vim's Enter and gx. A
+//! YouTube video plays in the app's own window (`video_window`). Only
 //! web, mail, phone and note links open, and the app's own pack links
 //! inside it; an attachment only as a File
 //! block opens it (`store::files::open`); anything else opens nothing and
 //! says so, with the target as text and Copy.
 
 use super::{Editor, EditorEvent, LinkOpen, render::LinkHit};
+use crate::design::menu::MenuItem;
 use gpui::Context;
 use learning_skills_core::links::{self, Target};
 use learning_skills_store::files::{self, Open};
@@ -63,7 +65,23 @@ impl Editor {
         match links::target(&url) {
             Target::Nothing => {}
             Target::Note(target) => cx.emit(EditorEvent::OpenSlug { target, how }),
-            Target::System => cx.open_url(url.trim()),
+            // A claude.ai page with a copy here (`page_window`).
+            Target::System if crate::page_window::open_saved(&url, cx) => {}
+            Target::System => match video(&url) {
+                // The link is where the caret is: a press on it, its menu
+                // and Vim's keys all put it there.
+                // In a table: the table, which the note keeps (a cell's id
+                // is the editor's own).
+                Some(video) => {
+                    let at = self.core.sel.map(|s| s.caret.block);
+                    let block = at.map(|b| self.core.cell_at(b).map_or(b, |a| self.core.doc.blocks[a.table].id));
+                    cx.emit(EditorEvent::PlayVideo { video, block })
+                }
+                None => cx.open_url(url.trim()),
+            },
+            // A page the assistant made.
+            Target::File(name) if crate::page_window::open_saved(&name, cx) => {}
+            Target::File(name) if learning_skills_lesson::is_made(&name) => self.show_notice(crate::page_window::ELSEWHERE.to_string(), cx),
             Target::File(name) => self.open_attachment(&name, &url, cx),
             Target::FileUrl(path) => match in_files(&path) {
                 Some(name) => self.open_attachment(&name, &url, cx),
@@ -89,6 +107,23 @@ impl Editor {
     fn refuse_link(&mut self, url: &str, cx: &mut Context<Self>) {
         self.show_notice_with_copy(REFUSED.to_string(), url.trim().to_string(), cx);
     }
+}
+
+/// A YouTube video the app plays in its own window (`video_window`,
+/// macOS); any other web link goes to the browser.
+fn video(url: &str) -> Option<learning_skills_video::Video> {
+    learning_skills_video::youtube(url).filter(|_| cfg!(target_os = "macos"))
+}
+
+/// "Open in Browser" for a link that opens in the app (`video`): its menu
+/// row, `None` for every other link.
+pub(super) fn browser_row(id: &'static str, hit: &LinkHit, cx: &mut Context<Editor>) -> Option<MenuItem> {
+    let LinkHit::Url(url) = hit else { return None };
+    let url = video(url)?.watch_url();
+    Some(MenuItem::new(id, "Open in Browser").on_click(cx.listener(move |ed, _, _, cx| {
+        ed.close_menu(cx);
+        cx.open_url(&url);
+    })))
 }
 
 /// A `file:` URL's path as a name in the files folder: the file is

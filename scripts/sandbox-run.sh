@@ -90,6 +90,16 @@ if ! LC_ALL=C grep -qa "stays behind (LSKILLS_NO_ACTIVATE)" "$exe"; then
     exit 2
 fi
 
+# Opened again from the Dock or Finder, an app comes without this script's
+# folder: it must keep to made-up notes by itself (`sandbox::test_copy`).
+# Robora itself is never a test copy.
+id=""
+case "$bin" in *.app) id=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "$bin/Contents/Info.plist" 2>/dev/null || true) ;; esac
+if [ "$id" != "io.github.fialy.robora" ] && ! LC_ALL=C grep -qa "a test copy keeps to its own notes" "$exe"; then
+    echo "refusing $bin: opened again without this script, it would open the real library (built before test copies kept to their own notes); rebuild it" >&2
+    exit 2
+fi
+
 dir="$RUNS/lsk-sandbox-$(date +%Y%m%d-%H%M%S)-$$"
 mkdir -p "$dir"
 set -- --sandbox "$dir"

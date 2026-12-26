@@ -13,8 +13,15 @@ pub enum AudioAction {
     StopRecording(BlockId),
     /// Record Again: a new take into this recording, in its place.
     RecordAgain(BlockId),
+    /// Record Another Try: a new recording after this one, numbered with
+    /// it (`tries::another`).
+    AnotherTry(BlockId),
     /// Play or pause.
     Toggle(BlockId),
+    /// Play from the start.
+    Play(BlockId),
+    /// Play the first from the start, then the second.
+    Both(BlockId, BlockId),
     /// The bar is held at `to` seconds, or (`done`) let go there.
     Seek { block: BlockId, to: f32, done: bool },
     /// So many seconds on, or back.
@@ -190,8 +197,8 @@ pub(super) fn block(
         BlockKind::Audio { src, .. } if src.is_empty() && extra.recording.is_none() => interrupted_block(id, base, cx),
         BlockKind::Audio { src, duration_s } => {
             let lit = caret_at.is_some() || span.is_some_and(|(si, _, ei, _)| si <= index && index <= ei);
-            let clip = super::clip_block::Clip { id, name: crate::clip_name::shown(b, src), src, len: *duration_s, recording: extra.recording, view: extra.clip, lit };
-            super::clip_block::clip_block(clip, extra.clip_field, base, geom, look.scale, cx)
+            let clip = super::clip_block::Clip { id, name: crate::clip_name::shown(b, src), src, len: *duration_s, recording: extra.recording, view: extra.clip, lit, read_only: look.read_only };
+            super::clip_block::clip_block(clip, extra.clip_field, base, geom, cx)
         }
         // Drawn by `Editor::table_element`.
         BlockKind::Table(_) => base.into_any_element(),
@@ -810,8 +817,13 @@ fn interrupted_block<T: gpui::ParentElement + gpui::IntoElement>(id: BlockId, ba
 /// is its own row in the list), so paragraphs sit half a body line apart,
 /// list items a quarter, and a heading has more room above it (half its
 /// own line more) than below, so it reads with what follows.
+/// A plain block's margin, above and below.
+pub(super) fn plain_margin() -> f32 {
+    text::body_line() / 4.
+}
+
 fn block_margins(kind: &BlockKind, spec: &text::TextSpec) -> (f32, f32) {
-    let half = text::body_line() / 4.;
+    let half = plain_margin();
     match kind {
         BlockKind::Bullet | BlockKind::Ordered | BlockKind::Todo { .. } => (half / 2., half / 2.),
         BlockKind::Heading { .. } => (half + spec.line_height / 2., half / 3.),

@@ -1,10 +1,12 @@
-//! A recording's block (docs/tasks/recordings.md, part 3): play or pause,
-//! its name, the time, and the bar; while it records, the time and Stop.
+//! A recording's block (docs/tasks/recordings.md, part 3): its name, and
+//! under it play or pause, the waveform and the time (`player`, a try's
+//! too); while it records, the time and Stop.
 
 use super::render::AudioAction;
 use super::{Editor, EditorEvent, image};
-use crate::clip::{ClipView, Glide, clock, time_text};
-use crate::design::{Pointer, color, icons::icon, shape, text_field::TextField};
+use super::tries_block::WAVE_H;
+use crate::clip::{ClipView, clock, time_text};
+use crate::design::{Pointer, alpha, color, icons::icon, shape, text_field::TextField};
 use gpui::prelude::FluentBuilder;
 use gpui::*;
 use learning_skills_core::{BlockId, BlockKind};
@@ -13,14 +15,10 @@ use std::rc::Rc;
 
 /// How far ← and → go, in seconds.
 pub(super) const SKIP: f32 = 5.;
-/// The block is no wider: `clip-bar.svg`'s width.
-const WIDEST: f32 = 480.;
-/// The area to grab, the bar's own height, and its knob's.
-const GRAB: f32 = 16.;
-const BAR: f32 = 3.;
-const KNOB: f32 = 10.;
+/// The block is no wider.
+pub(super) const WIDEST: f32 = 480.;
 
-/// The bar being held, as it was when it was pressed.
+/// The waveform being held, as it was when it was pressed.
 pub(super) struct Scrub {
     block: BlockId,
     bar: Bounds<Pixels>,
@@ -37,12 +35,13 @@ pub(super) struct Clip<'a> {
     pub recording: Option<f32>,
     pub view: ClipView,
     pub lit: bool,
+    pub read_only: bool,
 }
 
-pub(super) fn clip_block(c: Clip, field: Option<Entity<TextField>>, base: Stateful<Div>, geom: &image::Geometry, scale: f32, cx: &mut Context<Editor>) -> AnyElement {
+pub(super) fn clip_block(c: Clip, field: Option<Entity<TextField>>, base: Stateful<Div>, geom: &image::Geometry, cx: &mut Context<Editor>) -> AnyElement {
     let id = c.id;
-    let runs = c.recording.is_some();
-    let there = !runs && crate::recording::clip_file(c.src).is_some();
+    let file = c.recording.is_none().then(|| crate::recording::clip_file(c.src)).flatten();
+    let there = file.is_some();
     #[cfg(test)]
     tests::drawn(&c, there);
     let button = |name: &'static str| {
@@ -53,87 +52,17 @@ pub(super) fn clip_block(c: Clip, field: Option<Entity<TextField>>, base: Statef
             .flex_none()
             .items_center()
             .justify_center()
-            .h(px(28.))
             .rounded(px(shape::radius()))
             // The button's own click, not the note's.
             .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
     };
-    let muted = |s: String| div().flex_none().text_color(color::muted_foreground()).child(s);
-    let row = div().flex().items_start().gap(px(10.)).w_full();
-    let inside = if let Some(t) = c.recording {
-        row.items_center()
-            .child(div().flex_none().size(px(10.)).rounded_full().bg(color::destructive()))
-            .child(div().flex_1().min_w_0().child("Recording"))
-            .child(muted(clock(t)).debug_selector(move || format!("audio-time-{}", id.0)))
-            .child(
-                button("audio-stop")
-                    .px(px(10.))
-                    .gap(px(6.))
-                    .border_1()
-                    .border_color(color::border())
-                    .bg(color::background())
-                    .cursor_control()
-                    .hover(|d| d.bg(color::accent_hover()))
-                    .aria_label(format!("Stop recording, {}", clock(t)))
-                    .child(div().size(px(9.)).rounded(px(2.)).bg(color::destructive()))
-                    .child("Stop")
-                    .on_click(cx.listener(move |_, _, _, cx| cx.emit(EditorEvent::Audio(AudioAction::StopRecording(id))))),
-            )
-    } else {
-        let (look, verb) = if c.view.playing { ("pause", "Pause") } else { ("play", "Play") };
-        let tone = if there { color::foreground() } else { color::muted_foreground().opacity(0.5) };
-        let play = button("audio-play")
-            .w(px(28.))
-            .aria_label(format!("{verb}, {}, {}", c.name, clock(c.len.round())))
-            .child(icon(look, 16., tone))
-            .when(there, |d| d.cursor_control().hover(|d| d.bg(color::accent_hover())).on_click(cx.listener(move |_, _, _, cx| cx.emit(EditorEvent::Audio(AudioAction::Toggle(id))))));
-        let time = if there { time_text(c.view.at, c.len) } else { clock(c.len.round()) };
-        let name = match field {
-            Some(f) => div()
-                .debug_selector(move || format!("audio-rename-{}", id.0))
-                .flex_1()
-                .min_w_0()
-                .px(px(6.))
-                .rounded(px(shape::radius_small()))
-                .border_1()
-                .border_color(color::ring())
-                .bg(color::field())
-                // The field's own presses, not the note's.
-                .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
-                .on_mouse_down(MouseButton::Right, |_, _, cx| cx.stop_propagation())
-                .child(f)
-                .into_any_element(),
-            None => div()
-                .id(("audio-name", id.0 as usize))
-                .debug_selector(move || format!("audio-name-{}", id.0))
-                .flex_1()
-                .min_w_0()
-                .child(c.name.clone())
-                .on_click(cx.listener(move |ed, ev: &ClickEvent, window, cx| {
-                    if ev.click_count() == 2 {
-                        ed.rename_clip(id, window, cx);
-                    }
-                }))
-                .into_any_element(),
-        };
-        let top = div()
-            .flex()
-            .items_start()
-            .gap(px(10.))
-            .child(name)
-            .child(muted(time).debug_selector(move || format!("audio-time-{}", id.0)));
-        row.child(play).child(
-            div().flex_1().min_w_0().flex().flex_col().pt(px(4.)).child(top).child(if there {
-                bar(id, c.view, c.len, scale, cx)
-            } else {
-                div().text_color(color::muted_foreground()).child("This recording is on another device.").into_any_element()
-            }),
-        )
-    };
-    // ⋯: its menu, as on a right-click.
+    // For clicks and the caret's place, as a picture's.
+    let boxes = geom.clone();
+    let place = canvas(move |bounds, _, _| _ = boxes.boxes.borrow_mut().insert(id, bounds), |_, _, _, _| {});
     let hover = SharedString::from(format!("audio-{}", id.0));
+    // ⋯: its menu, as on a right-click.
     let more = button("audio-more")
-        .w(px(24.))
+        .size(px(20.))
         .cursor_control()
         .opacity(0.)
         .group_hover(hover.clone(), |s| s.opacity(1.))
@@ -142,112 +71,150 @@ pub(super) fn clip_block(c: Clip, field: Option<Entity<TextField>>, base: Statef
         .aria_label("More")
         .child(icon("ellipsis", 16., color::muted_foreground()))
         .on_click(cx.listener(move |ed, ev: &ClickEvent, _, cx| ed.open_clip_menu(id, ev.position(), cx)));
-    let inside = inside.child(more);
-    // For clicks and the caret's place, as a picture's.
-    let boxes = geom.clone();
-    let place = canvas(move |bounds, _, _| _ = boxes.boxes.borrow_mut().insert(id, bounds), |_, _, _, _| {});
-    let pill = div()
+    let row = div().flex().items_center().gap(px(10.)).w_full();
+    let block = div()
         .id(("audio-pill", id.0 as usize))
         .debug_selector(move || format!("audio-pill-{}", id.0))
         .group(hover)
         .relative()
         .w_full()
         .max_w(px(WIDEST))
-        .px(px(10.))
-        .py(px(8.))
-        .rounded(px(8.))
-        .border_1()
-        .bg(if runs { color::destructive_soft() } else { color::muted() })
-        .border_color(match (runs, c.lit) {
-            (true, _) => color::destructive(),
-            (_, true) => color::ring(),
-            _ => color::border(),
-        })
+        .flex()
+        .flex_col()
+        .gap(px(4.))
         .text_size(px(shape::ui_text()))
         .text_color(color::foreground())
-        .child(place.absolute().top_0().left_0().size_full())
-        .child(inside)
-        // While it records, a click beside its buttons does nothing.
-        .when(runs, |d| d.on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation()));
-    base.child(pill).into_any_element()
+        .child(place.absolute().top_0().left_0().size_full());
+    let block = if let Some(t) = c.recording {
+        block
+            .child(
+                row.child(div().flex_none().size(px(10.)).rounded_full().bg(color::destructive()))
+                    .child(div().flex_1().min_w_0().child("Recording"))
+                    .child(div().flex_none().text_color(color::muted_foreground()).child(clock(t)).debug_selector(move || format!("audio-time-{}", id.0)))
+                    .child(
+                        button("audio-stop")
+                            .h(px(28.))
+                            .px(px(10.))
+                            .gap(px(6.))
+                            .border_1()
+                            .border_color(color::border())
+                            .bg(color::background())
+                            .cursor_control()
+                            .hover(|d| d.bg(color::accent_hover()))
+                            .aria_label(format!("Stop recording, {}", clock(t)))
+                            .child(div().size(px(9.)).rounded(px(2.)).bg(color::destructive()))
+                            .child("Stop")
+                            .on_click(cx.listener(move |_, _, _, cx| cx.emit(EditorEvent::Audio(AudioAction::StopRecording(id))))),
+                    )
+                    .child(more),
+            )
+            // While it records, a click beside its buttons does nothing.
+            .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
+    } else {
+        let name = match field {
+            Some(f) => name_field(id, f),
+            None => div()
+                .id(("audio-name", id.0 as usize))
+                .debug_selector(move || format!("audio-name-{}", id.0))
+                .flex_1()
+                .min_w_0()
+                .flex()
+                // Selected: seen on its name.
+                .child(div().min_w_0().px(px(4.)).mx(px(-4.)).rounded(px(shape::radius_small())).when(c.lit, |d| d.bg(color::selection())).child(c.name.clone()))
+                .on_click(cx.listener(move |ed, ev: &ClickEvent, window, cx| {
+                    if ev.click_count() == 2 {
+                        ed.rename_clip(id, window, cx);
+                    }
+                }))
+                .into_any_element(),
+        };
+        block
+            .child(row.items_start().min_h(px(20.)).child(name).when(!c.read_only, |d| d.child(super::tries_block::another(id, cx))).child(more))
+            .child(player(id, &c.name, file.as_deref(), c.view, c.len, false, cx))
+            .when(!there, |d| d.child(div().text_size(px(shape::ui_small())).text_color(color::muted_foreground()).child("This recording is on another device.")))
+    };
+    base.child(block).into_any_element()
 }
 
-/// The bar: how far it is, and where to press or drag to go elsewhere.
-fn bar(id: BlockId, view: ClipView, len: f32, scale: f32, cx: &mut Context<Editor>) -> AnyElement {
+/// Play or pause, the waveform (press or drag to go elsewhere) and the
+/// time of recording `id`; without its `file`, a plain line. A try's
+/// (`tried`) becomes the one its group shows.
+pub(super) fn player(id: BlockId, name: &str, file: Option<&std::path::Path>, view: ClipView, len: f32, tried: bool, cx: &mut Context<Editor>) -> Div {
+    let there = file.is_some();
+    let peaks = file.and_then(|f| crate::wave::of(f, cx));
+    let (look, verb) = if view.playing { ("pause", "Pause") } else { ("play", "Play") };
+    let tone = if there { color::foreground() } else { alpha(color::muted_foreground(), 0.5) };
+    let play = div()
+        .id(("audio-play", id.0 as usize))
+        .debug_selector(move || format!("audio-play-{}", id.0))
+        .flex()
+        .flex_none()
+        .items_center()
+        .justify_center()
+        .size(px(WAVE_H))
+        .rounded(px(shape::radius()))
+        .aria_label(format!("{verb}, {name}, {}", clock(len.round())))
+        .child(icon(look, 16., tone))
+        // The button's own click, not the note's.
+        .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
+        .when(there, |d| {
+            d.cursor_control().hover(|d| d.bg(color::accent_hover())).on_click(cx.listener(move |ed, _, _, cx| {
+                if tried {
+                    ed.choose_try(id);
+                }
+                cx.emit(EditorEvent::Audio(AudioAction::Toggle(id)));
+            }))
+        });
     let place = Rc::new(Cell::new(Bounds::default()));
     let pressed = place.clone();
-    div()
+    let wave = div()
         .id(("audio-bar", id.0 as usize))
         .debug_selector(move || format!("audio-bar-{}", id.0))
         .aria_label(format!("Position, {}", time_text(view.at, len)))
         .relative()
-        .w_full()
-        .h(px(GRAB))
-        .cursor_control()
-        .on_mouse_down(
-            MouseButton::Left,
-            cx.listener(move |ed, ev: &MouseDownEvent, _, cx| {
-                cx.stop_propagation();
-                ed.scrub = Some(Scrub { block: id, bar: pressed.get(), len });
-                ed.scrub_to(ev.position.x, false, cx);
-                cx.notify();
-            }),
-        )
-        .child(
-            canvas(
-                move |bounds, window, cx| {
-                    place.set(bounds);
-                    let mut el = drawn_bar(view, len, f32::from(bounds.size.width), scale, cx);
-                    el.layout_as_root(bounds.size.into(), window, cx);
-                    el.prepaint_at(bounds.origin, window, cx);
-                    el
-                },
-                |_, mut el, window, cx| el.paint(window, cx),
+        .flex_1()
+        .min_w_0()
+        .h(px(WAVE_H))
+        .child(canvas(move |b, _, _| place.set(b), |_, _, _, _| {}).absolute().top_0().left_0().size_full())
+        .child(crate::wave::wave(peaks, if len > 0. { view.at / len } else { 0. }, there, None))
+        .when(there, |d| {
+            d.cursor_control().on_mouse_down(
+                MouseButton::Left,
+                cx.listener(move |ed, ev: &MouseDownEvent, _, cx| {
+                    cx.stop_propagation();
+                    if tried {
+                        ed.choose_try(id);
+                    }
+                    ed.start_scrub(id, pressed.get(), len, ev.position.x, cx);
+                }),
             )
-            .absolute()
-            .top_0()
-            .left_0()
-            .size_full(),
-        )
-        .into_any_element()
-}
-
-/// Where the coloured line ends, with the knob at `x`. Never quite at 0:
-/// out of sight, it wouldn't be drawn as it grows either (`Glide`). The
-/// knob covers that point.
-pub(crate) fn line_end(x: f32) -> f32 {
-    x.max(1.)
-}
-
-fn drawn_bar(view: ClipView, len: f32, w: f32, scale: f32, cx: &App) -> AnyElement {
-    let x = if len > 0. { (view.at / len).clamp(0., 1.) * w } else { 0. };
-    // Moving in the scene; under Reduce Motion, once a second.
-    let glide = (view.moving && len > 0. && !crate::design::motion::system_reduced())
-        .then(|| crate::ai_mark::elapsed(cx))
-        .flatten()
-        .and_then(|t| Glide::new(w / len, t));
-    let moved = |s: Svg, x: f32| match glide {
-        Some(g) => s.with_timed_transformation(g.timed(x, scale)),
-        None => s.with_transformation(Transformation::translate(point(px(x), px(0.)))),
-    };
-    let fill = svg().path("icons/clip-bar.svg").w(px(WIDEST)).h(px(BAR)).text_color(color::primary());
-    let knob = svg().path("icons/clip-knob.svg").size(px(KNOB)).text_color(color::primary());
-    div()
+        });
+    let time = div()
+        .debug_selector(move || format!("audio-time-{}", id.0))
+        .flex_none()
         .relative()
-        .size_full()
-        .child(
-            div()
-                .absolute()
-                .top(px((GRAB - BAR) / 2.))
-                .left_0()
-                .w_full()
-                .h(px(BAR))
-                .bg(color::muted_foreground().opacity(0.3))
-                .overflow_hidden()
-                // Its right end is where it is.
-                .child(moved(fill, line_end(x) - w).absolute().top_0().left(px(w - WIDEST))),
-        )
-        .child(moved(knob, x).absolute().top(px((GRAB - KNOB) / 2.)).left(px(-KNOB / 2.)))
+        .text_color(color::muted_foreground())
+        // As wide as it gets, so the waveform stays put as it plays.
+        .child(div().invisible().child(time_text(len, len).replace(|c: char| c.is_ascii_digit(), "0")))
+        .child(div().absolute().top_0().right_0().child(if there { time_text(view.at, len) } else { clock(len.round()) }));
+    div().flex().items_center().gap(px(10.)).child(play).child(wave).child(time)
+}
+
+/// The field a recording's name is changed in.
+pub(super) fn name_field(id: BlockId, field: Entity<TextField>) -> AnyElement {
+    div()
+        .debug_selector(move || format!("audio-rename-{}", id.0))
+        .flex_1()
+        .min_w_0()
+        .px(px(6.))
+        .rounded(px(shape::radius_small()))
+        .border_1()
+        .border_color(color::ring())
+        .bg(color::field())
+        // The field's own presses, not the note's.
+        .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
+        .on_mouse_down(MouseButton::Right, |_, _, cx| cx.stop_propagation())
+        .child(field)
         .into_any_element()
 }
 
@@ -278,6 +245,13 @@ pub(super) fn follow(editor: Entity<Editor>) -> impl IntoElement {
 }
 
 impl Editor {
+    /// Recording `block`'s bar, at `bar`, is pressed at `x`.
+    pub(super) fn start_scrub(&mut self, block: BlockId, bar: Bounds<Pixels>, len: f32, x: Pixels, cx: &mut Context<Self>) {
+        self.scrub = Some(Scrub { block, bar, len });
+        self.scrub_to(x, false, cx);
+        cx.notify();
+    }
+
     fn scrub_to(&mut self, x: Pixels, done: bool, cx: &mut Context<Self>) {
         let Some(s) = &self.scrub else { return };
         let part = (x - s.bar.left()) / s.bar.size.width.max(px(1.));

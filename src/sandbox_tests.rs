@@ -232,3 +232,61 @@ fn a_normal_library_still_follows_the_mac() {
     assert_eq!(learning_skills_store::read_meta_in(&conn, "appearance"), None);
     let _ = std::fs::remove_dir_all(&base);
 }
+
+// ---- a test copy, opened from the Dock or Finder ----
+
+/// By its bundle ID: anything in an app that isn't Robora is a test copy,
+/// or doesn't start; Robora, and a plain binary, run as they always did.
+#[test]
+fn only_robora_itself_is_no_test_copy() {
+    let exe = |app: &str| PathBuf::from(format!("/x/{app}.app/Contents/MacOS/learning-skills-app"));
+    assert_eq!(crate::APP_ID, "io.github.fialy.robora", "as release.sh and bundle.sh write it");
+    assert_eq!(test_copy(&exe("Robora"), Some(crate::APP_ID)), Ok(None));
+    assert_eq!(test_copy(Path::new("/x/target/debug/learning-skills-app"), None), Ok(None));
+    for id in ["io.github.fialy.robora.livelytest2", "io.github.fialy.robora.sandbox", "io.github.fialy.Robora", "other"] {
+        assert_eq!(test_copy(&exe("Robora"), Some(id)), Ok(Some(id.into())));
+    }
+    for id in [None, Some(""), Some(".."), Some("../learning-skills-app"), Some("a/b")] {
+        assert!(test_copy(&exe("Robora"), id).is_err(), "{id:?}");
+    }
+}
+
+#[test]
+fn a_test_copys_folder_is_never_the_real_one() {
+    let base = tmp("copy");
+    let real = base.join("Application Support/learning-skills-app");
+    std::fs::create_dir_all(&real).unwrap();
+    let dir = copys_folder("io.github.fialy.robora.x", &real).unwrap();
+    assert!(!dir.starts_with(&real) && !real.starts_with(&dir));
+    // A link put there that leads to it is seen through.
+    std::fs::create_dir_all(dir.parent().unwrap()).unwrap();
+    std::os::unix::fs::symlink(&real, &dir).unwrap();
+    assert!(copys_folder("io.github.fialy.robora.x", &real).is_err());
+    assert!(copys_folder("x", Path::new("learning-skills-app")).is_err(), "no home: it doesn't start");
+    let _ = std::fs::remove_dir_all(&base);
+}
+
+/// Its made-up notes and their recordings come once: what was done in it
+/// since stays.
+#[test]
+fn a_test_copy_brings_its_notes_once() {
+    let base = tmp("copy-seed");
+    let (from, dir) = (base.join("test-library"), base.join("own"));
+    std::fs::create_dir_all(from.join("audio")).unwrap();
+    std::fs::create_dir_all(&dir).unwrap();
+    seed_copy(&from, &dir).unwrap();
+    assert!(!dir.join("library.db").exists(), "none brought: a new library");
+    // One that can't be copied leaves none half made; the next start brings it.
+    std::fs::write(from.join("library.db"), b"not a library, but long enough to be read as one").unwrap();
+    assert!(seed_copy(&from, &dir).is_err());
+    assert!(!dir.join("library.db").exists());
+    std::fs::remove_file(from.join("library.db")).unwrap();
+    drop(learning_skills_store::open_at(&from.join("library.db")).unwrap());
+    std::fs::write(from.join("audio/a.m4a"), b"SYNC TEST").unwrap();
+    seed_copy(&from, &dir).unwrap();
+    assert!(dir.join("library.db").exists() && dir.join("audio/a.m4a").exists());
+    std::fs::remove_file(dir.join("audio/a.m4a")).unwrap();
+    seed_copy(&from, &dir).unwrap();
+    assert!(!dir.join("audio/a.m4a").exists());
+    let _ = std::fs::remove_dir_all(&base);
+}

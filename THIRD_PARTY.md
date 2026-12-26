@@ -75,6 +75,7 @@ These are unmodified Lucide **1.43.0** files (the release tarball, as shipped in
 | `pencil-off.svg` | pencil-off | ISC |
 | `x.svg` | x | ISC; derived from Feather (MIT) |
 | `grip-vertical.svg` | grip-vertical (a block's drag handle, 2026-12-22) | ISC |
+| `rotate-ccw.svg` | rotate-ccw (the video window's Hear Line Again, 2026-12-26) | ISC; derived from Feather (MIT) |
 
 Three more Lucide icons, not byte for byte the 1.43.0 files:
 
@@ -84,7 +85,7 @@ Three more Lucide icons, not byte for byte the 1.43.0 files:
 | `log-out.svg` | log-out, from an earlier Lucide release (its `polyline` and `line` form, as in Feather) | ISC; derived from Feather (MIT) |
 | `upload.svg` | upload, from an earlier Lucide release (its `polyline` and `line` form, as in Feather) | ISC; derived from Feather (MIT) |
 
-Drawn for this app, not third-party: `clip-bar.svg` and `clip-knob.svg` (a recording's bar and knob), and `log-face.svg`, `log-open-heart.svg`, `log-open-inner.svg`, `log-open-outer.svg` and `log-open-rim.svg` (the app icon's log, for the working mark).
+Drawn for this app, not third-party: `log-face.svg`, `log-open-heart.svg`, `log-open-inner.svg`, `log-open-outer.svg` and `log-open-rim.svg` (the app icon's log, for the working mark).
 
 Lucide's licence, in full as published in its repository (it includes the
 Feather MIT notice for the icons derived from Feather):

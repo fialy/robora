@@ -14,6 +14,8 @@ thread_local! {
     static COUNT: Cell<(usize, usize)> = const { Cell::new((0, 0)) };
     /// The recorder's own time.
     pub static RECORDED: Cell<f32> = const { Cell::new(0.) };
+    /// How loud the microphone is.
+    pub static LEVEL: Cell<Option<f32>> = const { Cell::new(None) };
     /// How long the next take is, when it stops.
     static TAKE_LEN: Cell<f32> = const { Cell::new(12.5) };
 }
@@ -29,6 +31,14 @@ impl Take for Fake {
     fn time(&self) -> f32 {
         RECORDED.get()
     }
+
+    fn level(&self) -> Option<f32> {
+        LEVEL.get()
+    }
+}
+
+pub fn microphone() -> super::Mic {
+    if ALLOWED.get() { super::Mic::Yes } else { super::Mic::No }
 }
 
 pub fn record(path: &std::path::Path) -> Result<Box<dyn Take>, String> {
@@ -99,7 +109,12 @@ fn no_guard_drops_its_lock_before_its_folder() {
     assert!(bad.is_empty(), "the look is let go before the folder in: {bad:?}");
 }
 
-pub fn guard(name: &str) -> impl Sized {
+/// The microphone may not be used, until the next `guard`.
+pub fn deny() {
+    ALLOWED.set(false);
+}
+
+pub fn guard(name: &str) -> impl Sized + use<> {
     // The folder and the locks first (the resets below are global).
     let held = crate::persistence::held_test_dir(&format!("recording-{name}"));
     ALLOWED.set(true);
@@ -430,7 +445,7 @@ fn closing_one_of_two_windows_it_goes_on(cx: &mut TestAppContext) {
 
 /// A note left with a recording running in it, then a crash: `text` is in
 /// the file.
-fn crash(ws: Entity<Workspace>, text: &[u8], cx: &mut VisualTestContext) {
+pub fn crash(ws: Entity<Workspace>, text: &[u8], cx: &mut VisualTestContext) {
     let path = ws.update(cx, |ws, cx| ws.shared.update(cx, |sh, _| {
         let r = sh.recording.take().unwrap();
         r.path.clone()

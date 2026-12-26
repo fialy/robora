@@ -203,6 +203,7 @@ fn no_tool_reads_the_undo_list(cx: &mut TestAppContext) {
         ("replace_block", json!({ "id_or_slug": s, "block": block, "markdown": "replaced" })),
         ("create_note", json!({ "title": "SYNC TEST made" })),
         ("add_svg", json!({ "note": s, "svg": "<svg xmlns='http://www.w3.org/2000/svg' width='4' height='4'/>" })),
+        ("add_page", json!({ "note": s, "title": "SYNC TEST page", "html": "<!DOCTYPE html><title>SYNC TEST page</title><p>made up</p>" })),
         ("run_command", json!({ "id": "note.rename", "args": { "note": s, "title": "SYNC TEST renamed" } })),
         ("write_note", json!({ "id_or_slug": s, "markdown": "written" })),
         ("delete_note", json!({ "id_or_slug": s })),

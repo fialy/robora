@@ -5,6 +5,11 @@
 //! and marks the window " — test". `HOME` stays the real one, so Claude
 //! Code and Ollama are found. `--sandbox-seed <library>` copies a library
 //! in first, with its hub off.
+//!
+//! An app with another bundle ID than Robora's own is a test copy, and
+//! always a throwaway run, however it was opened (the Dock, Finder, after a
+//! restart): with no folder named, it has one of its own, kept from one
+//! run to the next (`copys_folder`), or it doesn't start.
 
 use std::path::{Path, PathBuf};
 use std::sync::OnceLock;
@@ -110,12 +115,82 @@ pub fn resolve(var: Option<&str>, args: &[String], real: &Path) -> Result<Option
     Ok(Some(dir))
 }
 
+/// The bundle ID of the test copy that runs as `exe`, if it is one: in an
+/// app (`…/Contents/MacOS/…`) that isn't Robora itself. `id`: what macOS
+/// says the app's ID is. Not one: Robora, and a plain binary (`cargo run`).
+pub fn test_copy(exe: &Path, id: Option<&str>) -> Result<Option<String>, String> {
+    let named = |p: Option<&Path>, n: &str| p.and_then(Path::file_name).is_some_and(|f| f == n);
+    let in_app = named(exe.parent(), "MacOS") && named(exe.parent().and_then(Path::parent), "Contents");
+    match id {
+        _ if !in_app => Ok(None),
+        Some(crate::APP_ID) => Ok(None),
+        // It becomes a folder's name.
+        Some(id) if !id.starts_with('.') && !id.is_empty() && id.chars().all(|c| c.is_ascii_alphanumeric() || ".-_".contains(c)) => Ok(Some(id.into())),
+        _ => Err(format!("{} is no Robora, and its bundle ID can't be used: {id:?}", exe.display())),
+    }
+}
+
+/// Where the test copy `id` keeps its own library: next to the real one's
+/// folder, never in it.
+pub fn copys_folder(id: &str, real: &Path) -> Result<PathBuf, String> {
+    let dir = real.parent().ok_or("no folder for a test copy")?.join("Robora test copies").join(id);
+    resolve(Some(&dir.to_string_lossy()), &[], real)?.ok_or_else(|| "no folder for a test copy".into())
+}
+
+/// The made-up library a test copy brings (`Contents/Resources/test-library`:
+/// `library.db`, and the files of `audio/` and `assets/`), once.
+pub fn seed_copy(from: &Path, dir: &Path) -> Result<(), String> {
+    if !from.join("library.db").is_file() || dir.join("library.db").exists() {
+        return Ok(());
+    }
+    for part in ["audio", "assets"] {
+        let Ok(files) = std::fs::read_dir(from.join(part)) else { continue };
+        std::fs::create_dir_all(dir.join(part)).map_err(|e| e.to_string())?;
+        for f in files.flatten().filter(|f| f.path().is_file()) {
+            std::fs::copy(f.path(), dir.join(part).join(f.file_name())).map_err(|e| e.to_string())?;
+        }
+    }
+    seed_into(&from.join("library.db"), dir)
+}
+
+/// The bundle ID of the app `exe` (its own path, no link) is in.
+fn bundle_id(exe: &Path) -> Option<String> {
+    let app = exe.ancestors().nth(3)?;
+    #[cfg(target_os = "macos")]
+    return {
+        use objc2_foundation::{NSBundle, NSString};
+        NSBundle::bundleWithPath(&NSString::from_str(app.to_str()?))?.bundleIdentifier().map(|s| s.to_string())
+    };
+    #[cfg(not(target_os = "macos"))]
+    {
+        let _ = app;
+        None
+    }
+}
+
+/// The folder this run keeps to, if it's a throwaway one: the one asked
+/// for, or a test copy's own.
+fn choose(args: &[String], real: &Path) -> Result<Option<PathBuf>, String> {
+    let exe = std::env::current_exe().and_then(|e| e.canonicalize()).map_err(|e| format!("can't tell which app this is: {e}"))?;
+    let copy = test_copy(&exe, bundle_id(&exe).as_deref())?;
+    let asked = resolve(std::env::var(VAR).ok().as_deref(), args, real)?;
+    let (None, Some(id)) = (&asked, copy) else { return Ok(asked) };
+    let dir = copys_folder(&id, real)?;
+    // `sandbox-run.sh` refuses a binary without this line in it.
+    eprintln!("learning-skills-app: a test copy keeps to its own notes");
+    std::fs::create_dir_all(&dir).map_err(|e| format!("can't make {}: {e}", dir.display()))?;
+    if let Some(contents) = exe.parent().and_then(Path::parent) {
+        seed_copy(&contents.join("Resources/test-library"), &dir)?;
+    }
+    Ok(Some(dir))
+}
+
 /// At launch, before anything opens the library: read the switch, make
 /// the folder, and seed it if asked. A bad folder ends the run with a
 /// message.
 pub fn init(real: &Path) {
     let args: Vec<String> = std::env::args().collect();
-    let dir = match resolve(std::env::var(VAR).ok().as_deref(), &args, real) {
+    let dir = match choose(&args, real) {
         Ok(d) => d,
         Err(e) => {
             eprintln!("learning-skills-app: {e}");
@@ -151,7 +226,12 @@ pub fn seed_into(seed: &Path, dir: &Path) -> Result<(), String> {
         return Ok(());
     }
     let src = Connection::open_with_flags(seed, OpenFlags::SQLITE_OPEN_READ_ONLY | OpenFlags::SQLITE_OPEN_NO_MUTEX).map_err(|e| e.to_string())?;
-    let mut dst = Connection::open(&to).map_err(|e| e.to_string())?;
+    // Whole, or not there: one cut off halfway is made again.
+    let part = dir.join("library.db.partial");
+    for end in ["", "-wal", "-shm"] {
+        let _ = std::fs::remove_file(dir.join(format!("library.db.partial{end}")));
+    }
+    let mut dst = Connection::open(&part).map_err(|e| e.to_string())?;
     {
         let backup = rusqlite::backup::Backup::new(&src, &mut dst).map_err(|e| e.to_string())?;
         backup.run_to_completion(256, std::time::Duration::from_millis(0), None).map_err(|e| e.to_string())?;
@@ -161,7 +241,9 @@ pub fn seed_into(seed: &Path, dir: &Path) -> Result<(), String> {
         [],
     )
     .map_err(|e| e.to_string())?;
-    Ok(())
+    // Closed first: what's in its log goes into it.
+    dst.close().map_err(|(_, e)| e.to_string())?;
+    std::fs::rename(&part, &to).map_err(|e| e.to_string())
 }
 
 /// A throwaway run starts light (the owner, 2026-12-22): its library gets

@@ -1,0 +1,25 @@
+[package]
+name = "learning_skills_lesson"
+version = "0.1.0"
+edition = "2024"
+license.workspace = true
+
+# A web page saved from claude.ai, opened inside the app: the rules for what
+# it may load, keep and ask are plain Rust; its web view is macOS only.
+
+[dependencies]
+serde_json = "1"
+url = "2"
+
+[target.'cfg(target_os = "macos")'.dependencies]
+block2 = "=0.6.2"
+libc = "0.2"
+objc2 = "0.6"
+objc2-foundation = { version = "=0.3.2", default-features = false, features = ["std", "NSArray", "NSData", "NSDate", "NSDictionary", "NSError", "NSGeometry", "NSObject", "NSProcessInfo", "NSRunLoop", "NSString", "NSURL", "NSURLRequest", "NSURLResponse"] }
+objc2-app-kit = { version = "=0.3.2", default-features = false, features = ["std", "NSAlert", "NSApplication", "NSButton", "NSActionCell", "NSButtonCell", "NSCell", "NSControl", "NSEvent", "NSGraphics", "NSGraphicsContext", "NSResponder", "NSRunningApplication", "NSView", "NSWindow", "NSWorkspace", "block2", "objc2-core-foundation"] }
+objc2-web-kit = { version = "=0.3.2", default-features = false, features = ["std", "block2", "objc2-app-kit", "WKContentRuleList", "WKContentRuleListStore", "WKContentWorld", "WKFrameInfo", "WKNavigation", "WKNavigationAction", "WKNavigationDelegate", "WKPreferences", "WKScriptMessage", "WKScriptMessageHandler", "WKScriptMessageHandlerWithReply", "WKSecurityOrigin", "WKUIDelegate", "WKURLSchemeHandler", "WKURLSchemeTask", "WKUserContentController", "WKUserScript", "WKWebView", "WKWebViewConfiguration", "WKWebsiteDataStore", "objc2-core-foundation"] }
+
+[[test]]
+name = "web"
+# WebKit lives on the main thread: this test is its own `main`.
+harness = false

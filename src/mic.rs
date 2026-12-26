@@ -18,6 +18,7 @@ impl crate::app::Workspace {
     /// recognizer, Apple's newer model may be offered (`speech_model`).
     pub(crate) fn listen(&mut self, cx: &mut gpui::Context<Self>) -> Result<(Recognizer, async_channel::Receiver<Transcript>), MicError> {
         self.pause_clips(cx);
+        crate::video_window::hush(cx);
         let locale = crate::settings::speech_locale();
         let started = start(&locale);
         let analyzer = started.as_ref().is_ok_and(|(rec, _)| rec.is_analyzer());

@@ -374,6 +374,15 @@ impl Recorder {
         0.
     }
 
+    /// How loud the microphone is now, in dB (0 the loudest).
+    pub fn level(&self) -> Option<f32> {
+        #[cfg(target_os = "macos")]
+        if let Some(b) = &self.backend {
+            return Some(b.level());
+        }
+        None
+    }
+
     /// Stop recording and return the clip's duration in seconds.
     #[cfg(target_os = "macos")]
     pub fn stop(mut self) -> f32 {
@@ -461,6 +470,18 @@ pub fn clip_length(path: &std::path::Path) -> Option<f32> {
     #[cfg(not(target_os = "macos"))]
     {
         let _ = path;
+        None
+    }
+}
+
+/// How loud a clip is along its length: `n` peaks, each 0 to 1. `None`
+/// when it can't be read. Reads the whole file: not on the main thread.
+pub fn peaks(path: &std::path::Path, n: usize) -> Option<Vec<f32>> {
+    #[cfg(target_os = "macos")]
+    return mac::peaks(path, n);
+    #[cfg(not(target_os = "macos"))]
+    {
+        let _ = (path, n);
         None
     }
 }
@@ -665,8 +686,12 @@ mod clip_tests {
         std::fs::write(&path, &wav).unwrap();
         let s = super::clip_length(&path);
         assert!(s.is_some_and(|s| (s - 0.5).abs() < 0.01), "{s:?}");
+        let p = super::peaks(&path, 10).expect("peaks");
+        assert_eq!(p.len(), 10);
+        assert!(p.iter().all(|p| (0. ..=1.).contains(p)), "{p:?}");
         std::fs::write(&path, b"half a recording").unwrap();
         assert_eq!(super::clip_length(&path), None);
+        assert_eq!(super::peaks(&path, 10), None);
         std::fs::remove_file(&path).unwrap();
         assert_eq!(super::clip_length(&path), None);
     }

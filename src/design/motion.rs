@@ -1,7 +1,9 @@
-//! The app's only motion: 150 ms fades, eased out. Menus and popovers
+//! The app's motion: 150 ms fades, eased out. Menus and popovers
 //! fade in, toasts fade in and out, a sidebar row's buttons fade in on
 //! hover, and the overlay scrollbar fades out. Nothing else moves; panels
-//! show and hide at once. The Ink theme has its own two durations
+//! show and hide at once. One window is an exception the owner chose
+//! (2026-12-26): the video window's buttons and numbers rise, sink and grow
+//! (`video_look`), and stand still when [`reduced`]. The Ink theme has its own two durations
 //! ([`pop`], [`settle`]).
 //!
 //! With macOS's "Reduce motion" on, or "Fade menus and popovers" off

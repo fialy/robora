@@ -55,7 +55,7 @@ The AI panel works with an assistant you install yourself:
 
 OpenRouter is a fourth choice only in a build made with `--features openrouter`; then your text goes to OpenRouter, and from there to the model's host.
 
-What you ask, and the notes the assistant reads to answer, go to the assistant you chose. A web search can carry words from your notes to the search provider; web search is off until you turn it on, and then asks before each search unless you turn that off. Settings › Privacy in the app says more.
+What you ask, and the notes the assistant reads to answer, go to the assistant you chose. A web search can carry words from your notes to the search provider; web search is off until you turn it on, and then asks before each search unless you turn that off. A YouTube link you click plays in a window of the app, in YouTube's own player: YouTube then sees your IP address and what you play, and none of your notes or recordings. A page the assistant makes, or one saved from claude.ai, opens in a window that can’t read your notes; it can send text to Claude after you agree, and fetch fonts from Google. Settings › Privacy in the app says more.
 
 ## What is where
 
@@ -72,7 +72,7 @@ What you ask, and the notes the assistant reads to answer, go to the assistant y
 | `crates/agent` | The tools the app gives the AI assistant. |
 | `crates/packs` | A note and its subtree as a zip of Markdown and pictures. |
 | `crates/pictures` | Pictures scaled down for the screen. |
-| `crates/camera`, `crates/speech`, `crates/pdf` | The camera, dictation, and export as PDF. macOS only. |
+| `crates/camera`, `crates/speech`, `crates/pdf`, `crates/video`, `crates/lesson` | The camera, dictation, export as PDF, the YouTube player, and the window for saved pages. macOS only. |
 | `scripts/` | The Mac app's build, release and test scripts. Each starts with a comment that says what it does. |
 | `assets/` | The app's icons. |
 | `design/` | How the app icon is drawn. |

@@ -33,7 +33,7 @@ pub const MODELS: &[&str] = &[DEFAULT_MODEL];
 pub const MAX_TOKENS: u32 = 65_536;
 
 /// The tools that write to a note.
-const WRITES: &[&str] = &["create_note", "write_note", "append_to_note", "insert_after_block", "replace_block", "add_svg"];
+const WRITES: &[&str] = &["create_note", "write_note", "append_to_note", "insert_after_block", "replace_block", "add_svg", "add_page"];
 
 /// Steps that read, in one turn (against a model that reads in a loop):
 /// the last of them may not call tools, it answers with what was read.
@@ -1075,6 +1075,7 @@ impl Changed {
             "append_to_note" | "insert_after_block" => id().map(|s| format!("added to note {s}")),
             "write_note" | "replace_block" => id().map(|s| format!("changed note {s}")),
             "add_svg" => id().map(|s| format!("added a drawing to note {s}")),
+            "add_page" => args["note"].as_str().map(str::to_string).or_else(|| args["note"].as_u64().map(|n| n.to_string())).map(|s| format!("added a page to note {s}")),
             _ => None,
         };
         if let Some(w) = what {

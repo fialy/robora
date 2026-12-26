@@ -5,7 +5,7 @@
 const ROOT: &str = env!("CARGO_MANIFEST_DIR");
 
 /// The crates the Mac app is built from: public with it.
-const PUBLIC: [&str; 13] = ["core", "store", "sync", "hub", "net", "engine", "packs", "pictures", "requests", "agent", "speech", "camera", "pdf"];
+const PUBLIC: [&str; 15] = ["core", "store", "sync", "hub", "net", "engine", "packs", "pictures", "requests", "agent", "speech", "camera", "pdf", "video", "lesson"];
 /// The iPhone's bridge, the server and the paused Neovim module: closed.
 const CLOSED: [&str; 4] = ["ffi", "uniffi-bindgen", "server", "nvim"];
 

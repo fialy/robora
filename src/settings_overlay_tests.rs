@@ -899,6 +899,8 @@ fn every_page_shows_the_same_settings_as_before(cx: &mut TestAppContext) {
                 #[cfg(feature = "openrouter")]
                 "OpenRouter",
                 "Web search",
+                "YouTube",
+                "Interactive pages",
                 "Claude Code",
                 "Copying",
                 "Time Machine",
@@ -1820,7 +1822,7 @@ fn privacy_says_what_goes_where(cx: &mut TestAppContext) {
     cx.run_until_parked();
     let headings = super::HEADINGS.with(|h| std::mem::take(&mut *h.borrow_mut()));
     assert_eq!(headings, ["Pictures", "Speech", "AI", "What goes where"]);
-    for id in ["privacy-web", "privacy-claude", "privacy-copy", "privacy-time-machine", "privacy-backups"] {
+    for id in ["privacy-web", "privacy-youtube", "privacy-pages", "privacy-claude", "privacy-copy", "privacy-time-machine", "privacy-backups"] {
         down_to(cx, id);
         let row = cx.debug_bounds(id).unwrap_or_else(|| panic!("{id} isn't shown"));
         let group = cx.debug_bounds("settings-group-3").expect("the fourth group");

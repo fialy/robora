@@ -1,7 +1,7 @@
 //! Playing a recording (docs/tasks/recordings.md, part 3): play, pause,
 //! the bar, the keys, one at a time. Nothing sounds here: a fake player.
 
-use super::{ClipView, Glide, Sound, clock, time_text};
+use super::{ClipView, Sound, clock, next_drawing, time_text};
 use crate::app::Workspace;
 use crate::editor::clip_block::tests::last;
 use crate::recording::tests::{B, RECORDED, click, edit, flush, guard, note, notice, open, start, stop};
@@ -134,15 +134,15 @@ pub fn setup<'a>(name: &'static str, cx: &'a mut TestAppContext) -> (impl Sized,
 }
 
 fn select(ws: &Entity<Workspace>, b: BlockId, cx: &mut VisualTestContext) {
-    let pill = cx.debug_bounds(sel("audio-pill", b)).unwrap();
-    // Its padding: not the button, nor the bar.
-    cx.simulate_click(pill.origin + point(px(4.), px(4.)), Modifiers::none());
+    // The time: not the button, nor the waveform.
+    let at = cx.debug_bounds(sel("audio-time", b)).unwrap().center();
+    cx.simulate_click(at, Modifiers::none());
     cx.run_until_parked();
     let caret = ws.read_with(cx, |ws, cx| ws.editor.read(cx).core.sel.unwrap());
     assert!(caret.is_collapsed() && caret.caret.block == b && last(b).lit, "selected");
     // A second press doesn't select a word of its name.
-    cx.simulate_event(gpui::MouseDownEvent { position: pill.origin + point(px(4.), px(4.)), modifiers: Modifiers::none(), button: MouseButton::Left, click_count: 2, first_mouse: false });
-    cx.simulate_mouse_up(pill.origin + point(px(4.), px(4.)), MouseButton::Left, Modifiers::none());
+    cx.simulate_event(gpui::MouseDownEvent { position: at, modifiers: Modifiers::none(), button: MouseButton::Left, click_count: 2, first_mouse: false });
+    cx.simulate_mouse_up(at, MouseButton::Left, Modifiers::none());
     cx.run_until_parked();
     assert!(ws.read_with(cx, |ws, cx| ws.editor.read(cx).core.sel.unwrap().is_collapsed()));
 }
@@ -155,39 +155,13 @@ fn times() {
     assert_eq!(clock(-1.), "0:00");
 }
 
-/// The bar is where the sound is, whenever the app started, and it never
-/// starts over before the next drawing. And it's seen: GPUI draws nothing
-/// of a move that starts out of sight, and the line and the knob vanished
-/// while a recording played (the owner, build 561).
+/// Drawn as the waveform fills, and no oftener than there's something new.
 #[test]
-fn the_bar_glides_with_the_sound_and_starts_in_sight() {
-    let w = 390.0_f32;
-    for elapsed in [2., 3.3, 7.99, 8., 13.5, 15.9, 16., 47.3, 1000.7, 90_000.4, 1_000_000.6] {
-        for len in [2.0_f32, 5., 20.9, 92., 3600.] {
-            for part in [0., 0.01, 0.5, 0.99, 1.] {
-                let (x, speed) = (w * part, w / len);
-                let ran = Duration::from_secs_f64(elapsed);
-                let g = Glide::new(speed, ran).expect("it glides");
-                // Its start, which GPUI clips by, and its place then, as
-                // GPUI reckons it.
-                let (start, end) = g.places(x);
-                let x_at = |later: f64| {
-                    let into = (ran + Duration::from_secs_f64(later)).as_nanos() % g.period.as_nanos();
-                    start + (end - start) * (into as f32 / g.period.as_nanos() as f32)
-                };
-                assert!((0. ..=w).contains(&start), "{elapsed} {len} {part}: the knob starts at {start}");
-                assert!(crate::editor::clip_block::line_end(start) >= 1., "{elapsed} {len} {part}: the line has nothing in sight");
-                for later in [0., 0.005, 0.5, 1.1, 1.9] {
-                    let want = x + speed * later as f32;
-                    assert!((x_at(later) - want).abs() < 0.6, "{elapsed} {len} {part} +{later}: {} not {want}", x_at(later));
-                }
-            }
-        }
-    }
-    // Just started: no move, and no wrong one.
-    for elapsed in [0., 0.4, 1.9] {
-        assert_eq!(Glide::new(10., Duration::from_secs_f32(elapsed)), None);
-    }
+fn a_long_recording_is_drawn_once_a_second() {
+    assert_eq!(next_drawing(0.2, 3., false), 1. / 15., "a short one");
+    assert!(near(next_drawing(0.2, 45., false), 0.5));
+    assert!(near(next_drawing(0.2, 3600., false), 0.83), "an hour: when the second changes");
+    assert!(near(next_drawing(0.2, 3., true), 0.83), "Reduce Motion");
 }
 
 #[gpui::test]
@@ -213,9 +187,10 @@ fn play_pause_and_go_on_there(cx: &mut TestAppContext) {
     assert_eq!(sounding(), [("a 601".into(), 0.)], "from the start again");
 }
 
-/// Once a second while it plays, and never when nothing does.
+/// As the waveform fills while it plays (20 s: a bar each 0.2 s or so),
+/// and never when nothing does.
 #[gpui::test]
-fn it_draws_once_a_second_and_not_at_all_when_silent(cx: &mut TestAppContext) {
+fn it_draws_as_it_plays_and_not_at_all_when_silent(cx: &mut TestAppContext) {
     let (_g, _ws, _n, cx) = setup("draws", cx);
     let drawn = |cx: &mut VisualTestContext, s: f32| {
         let was = last(ONE).times;
@@ -226,8 +201,8 @@ fn it_draws_once_a_second_and_not_at_all_when_silent(cx: &mut TestAppContext) {
     assert_eq!(drawn(cx, 10.), 0, "before");
     click(play(ONE), cx);
     let n = drawn(cx, 10.);
-    assert!((9..=11).contains(&n), "drawn {n} times in 10 s");
-    // The bar moves without asking for frames. (The first were asked for
+    assert!((30..=60).contains(&n), "drawn {n} times in 10 s");
+    // The waveform fills without asking for frames. (The first were asked for
     // when the note opened.)
     cx.update(|window, cx| window.simulate_next_frame(cx));
     let mut asked = 0;
@@ -269,6 +244,23 @@ fn one_plays_at_a_time_in_all_windows(cx: &mut TestAppContext) {
     assert!(view(&a, acx) && view(&b, bcx), "both show it");
     click(play(TWO), acx);
     assert_eq!(sounding(), []);
+}
+
+/// One look for every recording: laid out as a try is, with no box.
+#[gpui::test]
+fn a_recording_is_drawn_as_a_waveform(cx: &mut TestAppContext) {
+    let (_g, _ws, _n, cx) = setup("wave", cx);
+    let of = |name: &str, cx: &mut VisualTestContext| cx.debug_bounds(sel(name, ONE)).unwrap();
+    let (all, name, button, wave, time) = (of("audio-pill", cx), of("audio-name", cx), of("audio-play", cx), of("audio-bar", cx), of("audio-time", cx));
+    assert_eq!((name.left(), button.left(), time.right()), (all.left(), all.left(), all.right()), "to its edges");
+    assert!(name.bottom() <= wave.top() && button.right() < wave.left() && wave.right() < time.left());
+    assert_eq!(wave.size.height, px(crate::editor::tries_block::WAVE_H));
+    // The time's digits aren't all as wide: the waveform stays put.
+    click(play(ONE), cx);
+    for _ in 0..12 {
+        wait(1., cx);
+        assert_eq!(cx.debug_bounds(sel("audio-bar", ONE)).unwrap(), wave);
+    }
 }
 
 /// Click and drag: playing and paused, past both ends, let go outside.
@@ -460,7 +452,11 @@ fn no_file_and_a_broken_one(cx: &mut TestAppContext) {
     ws.update(cx, |_, cx| cx.notify());
     cx.run_until_parked();
     assert!(!last(ONE).there && last(TWO).there);
-    assert!(cx.debug_bounds(sel("audio-bar", ONE)).is_none());
+    // A plain line, which goes nowhere.
+    let at = on_bar(ONE, 0.5, cx);
+    cx.simulate_click(at, Modifiers::none());
+    cx.run_until_parked();
+    assert_eq!(last(ONE).view, ClipView::default());
     click(play(ONE), cx);
     select(&ws, ONE, cx);
     cx.simulate_input(" ");

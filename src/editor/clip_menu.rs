@@ -11,7 +11,7 @@ use learning_skills_core::editor::{Pos, Sel};
 use learning_skills_core::{Block, BlockId, BlockKind};
 
 /// A name is this long at most (`clean_clip_name`).
-const LONGEST: usize = 100;
+const LONGEST: usize = learning_skills_core::block::CLIP_NAME_MAX;
 
 pub(crate) struct ClipEdit {
     pub(super) id: BlockId,
@@ -38,7 +38,7 @@ impl Editor {
     /// The recording under `p`, from where they were last drawn.
     pub(super) fn clip_at(&self, p: Point<Pixels>) -> Option<BlockId> {
         let boxes = self.images.boxes.borrow();
-        boxes.iter().find(|(id, b)| b.contains(&p) && self.clip(**id).is_some()).map(|(id, _)| *id)
+        boxes.iter().find(|(id, b)| b.contains(&p) && self.clip(**id).is_some()).map(|(id, _)| self.seen_as(*id))
     }
 
     pub(super) fn open_clip_menu(&mut self, id: BlockId, at: Point<Pixels>, cx: &mut Context<Self>) {
@@ -52,18 +52,21 @@ impl Editor {
         self.close_context_menu(cx);
         let Some((b, src)) = self.clip(id).filter(|(_, src)| !src.is_empty()) else { return };
         let default = crate::recording::clip_file(src).map_or_else(|| "Recording".into(), |f| crate::clip_name::of_file(&f));
-        let was = if b.hidden_words() { String::new() } else { crate::clip_name::shown(b, src) };
+        // A try's: its idea's, for all its tries.
+        let idea = crate::tries::idea_of(b);
+        let longest = if idea.is_some() { crate::tries::IDEA_MAX } else { LONGEST };
+        let was = if b.hidden_words() { String::new() } else { idea.unwrap_or_else(|| crate::clip_name::shown(b, src)) };
         let field = cx.new(|cx| TextField::new(cx).placeholder(default));
         field.update(cx, |f, cx| {
             f.set_text(&was, cx);
             f.select_all(cx);
         });
         let focus = field.focus_handle(cx);
-        let typed = cx.subscribe_in(&field, window, |ed, field, ev: &TextFieldEvent, window, cx| match ev {
+        let typed = cx.subscribe_in(&field, window, move |ed, field, ev: &TextFieldEvent, window, cx| match ev {
             TextFieldEvent::Changed => {
                 let text = field.read(cx).text().to_string();
-                if text.chars().count() > LONGEST {
-                    field.update(cx, |f, cx| f.set_text(&text.chars().take(LONGEST).collect::<String>(), cx));
+                if text.chars().count() > longest {
+                    field.update(cx, |f, cx| f.set_text(&text.chars().take(longest).collect::<String>(), cx));
                 }
             }
             TextFieldEvent::Submit { .. } => {
@@ -107,7 +110,7 @@ impl Editor {
 
     /// The name typed for the recording `id`; whether the note changed.
     pub(crate) fn put_clip_name(&mut self, id: BlockId, name: &str, cx: &mut Context<Self>) -> bool {
-        let done = self.core.rename_clip(id, name);
+        let done = self.rename_idea(id, name).unwrap_or_else(|| self.core.rename_clip(id, name));
         cx.notify();
         done
     }
@@ -123,7 +126,7 @@ impl Editor {
     }
 
     /// Closes the field and saves its name; whether the note changed.
-    pub(super) fn save_clip_name(&mut self, cx: &mut Context<Self>) -> bool {
+    pub(crate) fn save_clip_name(&mut self, cx: &mut Context<Self>) -> bool {
         if self.clip_edit.is_none() {
             return false;
         }
@@ -136,6 +139,7 @@ impl Editor {
     pub(super) fn clip_menu(&self, id: BlockId, at: Point<Pixels>, cx: &mut Context<Self>) -> Option<AnyElement> {
         let (b, src) = self.clip(id)?;
         let runs = self.recording == Some(id);
+        let tried = crate::tries::Numbered::of(b).filter(|_| !runs);
         let mut pop = Popover::new(("editor-context-menu", self.spell.menus))
             .on_dismiss(cx.listener(|ed, _: &(), _, cx| ed.close_context_menu(cx)))
             .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
@@ -158,7 +162,8 @@ impl Editor {
             pop = pop
                 .child(send("ctx-clip-play", if plays { "Pause" } else { "Play" }, AudioAction::Toggle(id), cx).disabled(gone))
                 .child(MenuItem::new("ctx-clip-rename", "Rename").on_click(cx.listener(move |ed, _, window, cx| ed.rename_clip(id, window, cx))))
-                .child(send("ctx-clip-again", "Record Again", AudioAction::RecordAgain(id), cx))
+                .children((!matches!(&tried, Some(t) if matches!(t.group, crate::tries::Group::Line(_)))).then(|| send("ctx-clip-try", "Record Another Try", AudioAction::AnotherTry(id), cx)))
+                .child(send("ctx-clip-again", "Record Again (Replaces This)", AudioAction::RecordAgain(id), cx))
                 .child(MenuSeparator::new())
                 .child(MenuItem::new("ctx-clip-save", "Save As\u{2026}").disabled(gone).on_click(cx.listener(move |ed, _, _, cx| {
                     ed.close_context_menu(cx);
@@ -175,7 +180,7 @@ impl Editor {
         }
         // The file stays: ⌘Z brings the recording back. One that runs ends
         // as it does when its block goes (`end_recording_if_gone`).
-        pop = pop.child(MenuSeparator::new()).child(MenuItem::new("ctx-clip-delete", "Delete").destructive(true).on_click(cx.listener(move |ed, _, _, cx| {
+        pop = pop.child(MenuSeparator::new()).child(MenuItem::new("ctx-clip-delete", tried.map_or("Delete".into(), |t| format!("Delete Try {}", t.n))).destructive(true).on_click(cx.listener(move |ed, _, _, cx| {
             ed.close_context_menu(cx);
             ed.core.remove_clip(id);
             cx.notify();

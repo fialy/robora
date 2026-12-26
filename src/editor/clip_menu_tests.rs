@@ -11,7 +11,7 @@ use learning_skills_core::editor::{Pos, Sel};
 use learning_skills_core::{Block, BlockId, BlockKind, DocId, RichText};
 use std::path::PathBuf;
 
-const ROWS: [&str; 6] = ["ctx-clip-play", "ctx-clip-rename", "ctx-clip-again", "ctx-clip-save", "ctx-clip-finder", "ctx-clip-delete"];
+const ROWS: [&str; 7] = ["ctx-clip-play", "ctx-clip-rename", "ctx-clip-try", "ctx-clip-again", "ctx-clip-save", "ctx-clip-finder", "ctx-clip-delete"];
 
 fn right_click(b: BlockId, cx: &mut VisualTestContext) {
     let p = cx.debug_bounds(sel("audio-pill", b)).unwrap().origin + point(px(5.), px(5.));

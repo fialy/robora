@@ -99,6 +99,7 @@ pub fn init(cx: &mut App) {
     crate::list_keys::init(cx);
     crate::trash_panel::init(cx);
     focus_keys::init(cx);
+    crate::video_window::init(cx);
     crate::packs_ui::init(cx);
     crate::settings_overlay::init(cx);
     // Web pictures are downloaded unless turned off (Settings › Privacy).
@@ -636,9 +637,11 @@ impl Workspace {
             ws.drop_window_clips(cx);
             ws.leave_for_good(cx);
             ws.save_session(cx);
+            crate::page_window::close_without_a_note_window(cx);
             if let Some(me) = ws.me {
                 app_windows::closed(me, ws, cx);
             }
+            crate::video_window::close_without_a_note_window(cx);
         })
         .detach();
         // Where it starts, kept with the window list.
@@ -2612,6 +2615,8 @@ impl Workspace {
                 ws.pending_open_slug = Some((target.clone(), *how));
                 cx.notify();
             }
+            // From the chat, not from a note.
+            crate::editor::EditorEvent::PlayVideo { video, .. } => crate::video_window::play(video.clone(), None, cx),
             crate::editor::EditorEvent::CopyMessage => {
                 if let Some(i) = ws.reply_views.iter().find(|(_, v)| v.editor == view).map(|(i, _)| *i) {
                     ws.copy_reply(i, cx);
@@ -2953,6 +2958,10 @@ impl Workspace {
             E::OpenPack(link) => {
                 self.pending_open_pack = Some(link.clone());
                 cx.notify();
+            }
+            E::PlayVideo { video, block } => {
+                let from = self.current.map(|note| crate::video_window::Place { note, link: *block });
+                crate::video_window::play(video.clone(), from, cx);
             }
             E::OpenBacklink { doc, block, background: true } => {
                 let _ = block;
@@ -4192,10 +4201,11 @@ pub(crate) fn compose_prompt(note: Option<&PromptNote>, screen: Option<&str>, us
     let (and_web, not_web) = if web { (", and WebSearch and WebFetch for the web", "") } else { ("", "WebSearch, ") };
     out.push_str(&format!(
         "You are the in-app assistant for Robora, a local Rust notes app. \
-         The ONLY tools you may use are the `mcp__learning-skills-app__*` tools (list_notes, read_note, write_note, append_to_note, insert_after_block, replace_block, create_note, delete_note, search, view_image, add_svg){and_web}. \
+         The ONLY tools you may use are the `mcp__learning-skills-app__*` tools (list_notes, read_note, write_note, append_to_note, insert_after_block, replace_block, create_note, delete_note, search, view_image, add_page, add_svg){and_web}. \
          For a small change (a line added, a paragraph reworded or removed) use append_to_note, insert_after_block or replace_block, not write_note, which replaces the whole body; block ids come from read_note with `blocks: true`. \
          Pictures in a note (`![](...)` in its markdown) are not text you can read: when they matter, look at them with view_image. \
          To draw a picture into a note (a figure series, a diagram), use add_svg, look at the drawing it shows you, and fix it if needed. \
+         When trying something out would explain it better than words or a still picture, make a small interactive page with add_page. \
          Do NOT use Bash, Read, Write, Edit, {not_web}Task, or any other built-in tool — they are off-limits for this app. \
          Do NOT touch the SQLite file directly. Do NOT use Apple Notes, Obsidian, or any other MCP source. \
          Some notes are locked from you: you won't see them. A link to a note you can't see, or to one that isn't there, shows as `[[link not shown N]]`; keep those exactly as they are when you write a note. Notes marked hands-off can be read but not changed. Deleting always asks the user first, in the app.\n\n",

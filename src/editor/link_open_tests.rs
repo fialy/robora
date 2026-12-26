@@ -120,6 +120,113 @@ fn copy_puts_the_target_on_the_clipboard(cx: &mut TestAppContext) {
     assert_eq!(cx.read_from_clipboard().and_then(|c| c.text()).as_deref(), Some(t));
 }
 
+/// A YouTube video plays in the app: not in the browser, by any way of
+/// following its link. Its menu still has the browser.
+#[cfg(target_os = "macos")]
+#[gpui::test]
+fn a_youtube_video_plays_in_the_app(cx: &mut TestAppContext) {
+    let _d = files("a_youtube_video_plays_in_the_app");
+    let t = "https://www.youtube.com/watch?v=jNQXAC9IVRw&t=30";
+    let (ed, cx, _) = open(t, cx);
+    let played = Rc::new(RefCell::new(Vec::new()));
+    let p = played.clone();
+    cx.update(|_, cx| {
+        cx.subscribe(&ed, move |_, ev: &EditorEvent, _| {
+            if let EditorEvent::PlayVideo { video, block } = ev {
+                p.borrow_mut().push((video.id().to_string(), *block));
+            }
+        })
+        .detach()
+    });
+    click(&ed, cx);
+    menu_open(&ed, t, cx);
+    assert_eq!(*played.borrow(), vec![("jNQXAC9IVRw".to_string(), Some(BlockId(1))); 2]);
+    assert_eq!(cx.opened_url(), None, "not the browser");
+    // The menu's row.
+    let p = ed.read_with(cx, |ed, _| ed.text_cache.borrow().get(&BlockId(1)).unwrap().rects_for(6..9)[0].center());
+    cx.simulate_mouse_down(p, MouseButton::Right, Modifiers::none());
+    cx.simulate_mouse_up(p, MouseButton::Right, Modifiers::none());
+    cx.run_until_parked();
+    let row = cx.debug_bounds("ctx-link-browser").expect("Open in Browser");
+    cx.simulate_click(row.center(), Modifiers::none());
+    cx.run_until_parked();
+    assert!(cx.opened_url().is_some_and(|u| u.starts_with("https://www.youtube.com/watch?v=jNQXAC9IVRw")));
+    assert_eq!(played.borrow().len(), 2);
+}
+
+/// A page with a copy here opens in its window, one the assistant made too;
+/// without a copy a claude.ai link is a web link, and a made page's says why
+/// nothing opens.
+#[gpui::test]
+fn a_saved_page_opens_here_and_only_with_its_copy(cx: &mut TestAppContext) {
+    let _d = files("a_saved_page_opens_here_and_only_with_its_copy");
+    let pages = crate::persistence::app_dir().join("pages");
+    std::fs::create_dir_all(pages.join("madeUpPage1")).unwrap();
+    std::fs::write(pages.join("madeUpPage1/page.html"), "<title>Made up</title>").unwrap();
+    let (made, _) = learning_skills_lesson::Saved::make(&pages, "A ball", "<!DOCTYPE html></html>", "0123456789abcdef").unwrap();
+    for t in ["https://claude.ai/artifact/madeUpPage1", &made] {
+        let (ed, cx, seen) = open(t, cx);
+        let before = cx.update(|_, cx| cx.windows().len());
+        click(&ed, cx);
+        assert_eq!(cx.update(|_, cx| cx.windows().len()), before + 1, "{t}: its window");
+        assert_eq!((cx.opened_url(), notice(&ed, cx)), (None, None), "{t}");
+        assert!(seen.borrow().is_empty() && OPENED.with(|o| o.borrow().is_empty()), "{t}");
+    }
+    let gone = "a-ball-fedcba9876543210.html";
+    let (ed, cx, _) = open(gone, cx);
+    click(&ed, cx);
+    assert_eq!(cx.opened_url(), None);
+    assert_eq!(notice(&ed, cx).as_deref(), Some(crate::page_window::ELSEWHERE));
+    let web = "https://claude.ai/artifact/notSaved99";
+    let (ed, cx, _) = open(web, cx);
+    click(&ed, cx);
+    assert_eq!(cx.opened_url().as_deref(), Some(web), "the browser");
+}
+
+/// In a table: the table's block, which the note keeps.
+#[cfg(target_os = "macos")]
+#[gpui::test]
+fn a_youtube_link_in_a_cell_names_its_table(cx: &mut TestAppContext) {
+    let _d = files("a_youtube_link_in_a_cell_names_its_table");
+    let t = "https://youtu.be/jNQXAC9IVRw";
+    let (ed, cx, _) = open(t, cx);
+    let doc = learning_skills_core::format::markdown::from_markdown(&format!("| a | b |\n|---|---|\n| [x]({t}) | c |\n"));
+    let seen = Rc::new(RefCell::new(Vec::new()));
+    let s = seen.clone();
+    cx.update(|_, cx| {
+        cx.subscribe(&ed, move |_, ev: &EditorEvent, _| {
+            if let EditorEvent::PlayVideo { block, .. } = ev {
+                s.borrow_mut().push(*block);
+            }
+        })
+        .detach()
+    });
+    let table = ed.update(cx, |ed, _| {
+        ed.core.doc.blocks = doc;
+        ed.core.doc.blocks[0].id = BlockId(1);
+        ed.core.ensure_cell_ids();
+        ed.core.touch();
+        let b = &ed.core.doc.blocks[0];
+        let BlockKind::Table(t) = &b.kind else { panic!("a table") };
+        let cell = t.rows[1][0].id;
+        assert_ne!(cell, b.id);
+        ed.core.sel = Some(learning_skills_core::Sel::caret(learning_skills_core::Pos { block: cell, offset: 0 }));
+        b.id
+    });
+    menu_open(&ed, t, cx);
+    assert_eq!(*seen.borrow(), [Some(table)]);
+}
+
+#[gpui::test]
+fn other_youtube_pages_and_look_alikes_go_to_the_system(cx: &mut TestAppContext) {
+    let _d = files("other_youtube_pages_and_look_alikes_go_to_the_system");
+    for t in ["https://www.youtube.com/@someone", "https://youtube.com.example.com/watch?v=jNQXAC9IVRw", "https://example.com/youtu.be/jNQXAC9IVRw", "http://youtu.be/x"] {
+        let (ed, cx, _) = open(t, cx);
+        click(&ed, cx);
+        assert_eq!(cx.opened_url().as_deref(), Some(t));
+    }
+}
+
 #[gpui::test]
 fn web_mail_and_phone_go_to_the_system(cx: &mut TestAppContext) {
     let _d = files("web_mail_and_phone_go_to_the_system");

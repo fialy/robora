@@ -70,7 +70,7 @@ pub(super) fn grip_tip(cx: &App) -> String {
 impl Editor {
     /// What block `id`'s grip moves: the whole-block selection it's in
     /// (more than one block), or it alone. What's under each comes along
-    /// in the core.
+    /// in the core. A group of tries is moved as one.
     pub(super) fn drag_ids(&self, id: BlockId) -> Vec<BlockId> {
         if let Some(sel) = self.core.sel {
             let (s, e) = self.core.ordered(sel);
@@ -84,7 +84,8 @@ impl Editor {
                 }
             }
         }
-        vec![id]
+        let tries = self.core.doc.blocks.iter().position(|b| b.id == id).and_then(|i| self.tries_at(i));
+        tries.map_or(vec![id], |r| self.core.doc.blocks[r].iter().map(|b| b.id).collect())
     }
 
     /// The grip of block `ix` (row `ix + 1`), drawn in the row's left

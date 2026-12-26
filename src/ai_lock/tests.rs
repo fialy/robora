@@ -118,6 +118,7 @@ fn every_call_on_a_locked_note_reads_as_no_such_note() {
         ("write_note", json!({ "id_or_slug": s, "markdown": "gone" })),
         ("delete_note", json!({ "id_or_slug": s, "recursive": true })),
         ("add_svg", json!({ "note": s, "svg": svg })),
+        ("add_page", json!({ "note": s, "title": "T", "html": "<!DOCTYPE html><title>T</title></html>" })),
         ("list_notes", json!({ "parent": s })),
         ("create_note", json!({ "title": "Under it", "parent": s })),
     ] {
@@ -636,6 +637,7 @@ fn every_write_on_a_child_of_a_hands_off_note_is_refused() {
         ("insert_after_block", json!({ "id_or_slug": c, "block_id": block, "markdown": "added" })),
         ("append_to_note", json!({ "id_or_slug": c, "markdown": "added" })),
         ("add_svg", json!({ "note": child.0, "svg": "<svg xmlns='http://www.w3.org/2000/svg' width='4' height='4'/>" })),
+        ("add_page", json!({ "note": child.0, "title": "T", "html": "<!DOCTYPE html><title>T</title></html>" })),
         ("run_command", json!({ "id": "note.rename", "args": { "note": c, "title": "Renamed" } })),
     ] {
         refused_as_hands_off(&direct(&f, tool, args).expect_err(tool));

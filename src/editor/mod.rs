@@ -10,6 +10,7 @@ pub(crate) mod input;
 pub(crate) mod render;
 mod format_bar;
 pub(crate) mod clip_block;
+pub(crate) mod tries_block;
 mod clip_menu;
 mod picture_menu;
 mod picture_sizes;
@@ -210,6 +211,9 @@ pub enum EditorEvent {
     /// The app's own pack link, valid (`robora://pack/<id>`): Find Packs
     /// at that pack, inside the app (link-schemes.md).
     OpenPack(String),
+    /// A link to a YouTube video, in `block`: played in the app's video
+    /// window (`video_window`).
+    PlayVideo { video: learning_skills_video::Video, block: Option<BlockId> },
     /// A backlink was clicked: that note, at that block.
     /// With ⌘: in a tab in the background.
     OpenBacklink { doc: learning_skills_core::DocId, block: BlockId, background: bool },
@@ -466,6 +470,8 @@ pub struct Editor {
     /// recordings are (`clip`), as this frame draws them.
     pub(crate) recorded_s: f32,
     pub(crate) clips: Vec<(BlockId, crate::clip::ClipView)>,
+    /// Which tries are shown (`tries_block`).
+    tries: tries_block::Shown,
     /// A recording's bar being held.
     scrub: Option<clip_block::Scrub>,
     /// A recording's name being changed.
@@ -907,6 +913,7 @@ impl Editor {
             clips: Vec::new(),
             scrub: None,
             clip_edit: None,
+            tries: Default::default(),
             drag: None,
             tables: table::Tables::default(),
             list,
@@ -1426,6 +1433,10 @@ impl Editor {
             cx.notify();
             return;
         }
+        if self.step_onto_try(key) {
+            cx.notify();
+            return;
+        }
         if self.vim.on && self.vim.mode == VimMode::Insert {
             match key {
                 Key::Enter => self.vim.typed_key(Typed::Enter),
@@ -1714,7 +1725,7 @@ impl Editor {
         if let Some((&block, _)) = self.images.boxes.borrow().iter().find(|(_, b)| b.contains(&p))
             && self.block_text(block).is_some()
         {
-            return Some((Pos { block, offset: 0 }, false));
+            return Some((Pos { block: self.seen_as(block), offset: 0 }, false));
         }
         // A table's cells are laid out each on its own.
         let mut ids: Vec<BlockId> = Vec::with_capacity(self.core.doc.blocks.len());
@@ -3201,7 +3212,8 @@ impl Editor {
         if ix > n {
             return self.backlinks_section(cx);
         }
-        let lit = self.core.doc.blocks.get(ix - 1).map_or(0., |b| self.flash_of(b.id));
+        let row = self.tries_at(ix - 1).filter(|r| r.start == ix - 1).unwrap_or(ix - 1..ix);
+        let lit = self.core.doc.blocks.get(row).map_or(0., |b| b.iter().map(|b| self.flash_of(b.id)).fold(0., f32::max));
         let tag = if self.scrolls { "preview" } else { "editor" };
         let id = self.core.doc.blocks.get(ix - 1).map(|b| b.id);
         // A note he can change: each row's grip, on hover only.
@@ -3239,6 +3251,10 @@ impl Editor {
         let Some(look) = f.look else { return div().into_any_element() };
         if let BlockKind::Table(t) = &b.kind {
             return self.table_element(i, b, t, look, cx);
+        }
+        // Tries at one line: all in the first one's row.
+        if let Some(r) = self.tries_at(i) {
+            return if r.start == i { self.tries_element(r, look, cx) } else { div().into_any_element() };
         }
         let marked = self.marked.as_ref().filter(|(id, _)| *id == b.id).map(|(_, r)| r.clone());
         let row_end = f.row_end && f.sel.is_some_and(|s| s.caret.block == b.id);
@@ -3370,6 +3386,7 @@ impl Editor {
             if tries < 3
                 && let Some(ix) = self.core.doc.blocks.iter().position(|b| b.id == p.block)
             {
+                let ix = self.drawn_in(ix);
                 self.list.scroll_to(ListOffset { item_ix: ix + 1, offset_in_item: px(0.) });
                 self.reveal = Some(tries + 1);
                 window.request_animation_frame();

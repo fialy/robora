@@ -299,6 +299,7 @@ pub fn for_call(tool: &str, args: &serde_json::Value, activity: &crate::chat::Ac
         "delete_note" => ("Deleting a note\u{2026}".into(), "Deleted a note".into()),
         "view_image" => ("Looking at a picture\u{2026}".into(), "Looked at a picture".into()),
         "add_svg" => ("Adding a drawing\u{2026}".into(), "Added a drawing".into()),
+        "add_page" => ("Making a page\u{2026}".into(), "Made a page".into()),
         "get_context" => ("Checking what\u{2019}s open\u{2026}".into(), "Checked what\u{2019}s open".into()),
         "list_commands" => ("Looking up commands\u{2026}".into(), "Looked up commands".into()),
         "run_command" => ("Running a command\u{2026}".into(), "Ran a command".into()),

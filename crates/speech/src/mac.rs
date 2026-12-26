@@ -303,6 +303,8 @@ impl RecorderBackend {
                 settings_ro,
             )
             .map_err(|e| SpeechError::Backend(format!("recorder init: {e:?}")))?;
+            // For `level`.
+            recorder.setMeteringEnabled(true);
             if !recorder.record() {
                 return Err(SpeechError::Backend("recorder.record() returned false".into()));
             }
@@ -312,6 +314,13 @@ impl RecorderBackend {
 
     pub fn time(&self) -> f32 {
         unsafe { self.recorder.currentTime() as f32 }
+    }
+
+    pub fn level(&self) -> f32 {
+        unsafe {
+            self.recorder.updateMeters();
+            self.recorder.averagePowerForChannel(0)
+        }
     }
 
     pub fn stop(self) -> f32 {
@@ -328,6 +337,41 @@ pub fn clip_length(path: &std::path::Path) -> Option<f32> {
     let player = unsafe { AVAudioPlayer::initWithContentsOfURL_error(AVAudioPlayer::alloc(), &url) }.ok()?;
     let s = unsafe { player.duration() } as f32;
     (s.is_finite() && s > 0.).then_some(s)
+}
+
+pub fn peaks(path: &std::path::Path, n: usize) -> Option<Vec<f32>> {
+    use objc2_avf_audio::AVAudioFile;
+    /// Read this many frames at a time.
+    const CHUNK: u32 = 32_768;
+    let url = NSURL::fileURLWithPath(&NSString::from_str(&path.to_string_lossy()));
+    // SAFETY: a file and a buffer of its own format, used on this thread
+    // only. `floatChannelData` has a pointer for each channel, each to at
+    // least `frameLength` samples, one apart (the processing format is
+    // deinterleaved floats), valid while `buffer` is.
+    unsafe {
+        let file = AVAudioFile::initForReading_error(AVAudioFile::alloc(), &url).ok()?;
+        let total = usize::try_from(file.length()).ok().filter(|t| *t > 0)?;
+        let format = file.processingFormat();
+        let buffer = AVAudioPCMBuffer::initWithPCMFormat_frameCapacity(AVAudioPCMBuffer::alloc(), &format, CHUNK)?;
+        let mut out = vec![0f32; n.max(1)];
+        let mut at = 0;
+        while at < total {
+            if file.readIntoBuffer_error(&buffer).is_err() {
+                break;
+            }
+            let got = buffer.frameLength() as usize;
+            let data = buffer.floatChannelData();
+            if got == 0 || data.is_null() {
+                break;
+            }
+            for (i, s) in std::slice::from_raw_parts((*data).as_ptr(), got).iter().enumerate() {
+                let k = ((at + i) * out.len() / total).min(out.len() - 1);
+                out[k] = out[k].max(s.abs().min(1.));
+            }
+            at += got;
+        }
+        (at > 0).then_some(out)
+    }
 }
 
 pub struct PlayerBackend {

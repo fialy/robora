@@ -3,14 +3,14 @@
 //! place to go on from (`Clip::at`); it has no player. Each belongs to the
 //! pane it was started in, and goes when that pane no longer shows it.
 //!
-//! While one plays or records, one clock (`run`) wakes when the second
-//! shown changes; otherwise there's none. The bar moves in the scene
-//! (`Glide`, as `ai_mark`), without drawing the window for it.
+//! While one plays or records, one clock (`run`) wakes when what's shown
+//! changes: the second, or the next bars of the waveform (`next_drawing`).
+//! Otherwise there's none.
 
 use crate::app::Workspace;
 use crate::editor::render::AudioAction;
 use crate::shared::Shared;
-use gpui::{App, Context, Entity, EntityId, TimedTransformation, Transformation, point, px};
+use gpui::{App, Context, Entity, EntityId};
 use learning_skills_core::{BlockId, BlockKind, DocId};
 use std::time::Duration;
 
@@ -65,17 +65,48 @@ pub struct Clip {
     sound: Option<Box<dyn Sound>>,
     /// Its bar is held, and it played before: it plays on after.
     held: bool,
+    /// Plays by itself once this one has ended. A pause forgets it.
+    then: Option<Found>,
+}
+
+/// A recording that can be played: its block, its `src`, the file that is
+/// (checked), and its length.
+#[derive(Clone)]
+struct Found {
+    block: BlockId,
+    src: String,
+    file: std::path::PathBuf,
+    len: f32,
+}
+
+impl Found {
+    fn new(blocks: &[learning_skills_core::Block], block: BlockId) -> Option<Self> {
+        let b = blocks.iter().find(|b| b.id == block)?;
+        let BlockKind::Audio { src, duration_s } = &b.kind else { return None };
+        Some(Self { block, src: src.clone(), file: crate::recording::clip_file(src)?, len: *duration_s })
+    }
 }
 
 impl Clip {
+    /// At its start, silent. `owner`: its pane and window.
+    fn new(note: DocId, f: Found, (editor, window): (EntityId, EntityId)) -> Self {
+        let Found { block, src, file, len } = f;
+        Self { note, block, src, file, len, editor, window, at: 0., sound: None, held: false, then: None }
+    }
+
     fn now(&self) -> f32 {
         self.sound.as_ref().map_or(self.at, |s| s.time()).clamp(0., self.len)
+    }
+
+    fn view(&self) -> ClipView {
+        ClipView { at: self.now(), playing: self.sound.is_some() || self.held, moving: self.sound.is_some() }
     }
 
     fn pause(&mut self) {
         self.at = self.now();
         self.sound = None;
         self.held = false;
+        self.then = None;
     }
 
     /// From `at` on; from the start when that's the end.
@@ -128,11 +159,21 @@ fn to_next_second(t: f32) -> f32 {
     1. - t.max(0.).fract() + 0.03
 }
 
+/// A playing recording's next drawing, `t` seconds into it: when the
+/// second shown changes, or sooner, when the waveform's next bar or so is
+/// played (about 90 show), at most 15 times a second. An hour's recording
+/// is drawn once a second. Under Reduce Motion they all are.
+fn next_drawing(t: f32, len: f32, reduced: bool) -> f32 {
+    let second = to_next_second(t);
+    if reduced { second } else { second.min((len / 90.).max(1. / 15.)) }
+}
+
 /// When the clock must wake; `None` when nothing plays or records.
 fn next_wake(sh: &Shared) -> Option<Duration> {
     let plays = sh.clips.iter().find(|c| c.sound.is_some()).map(|c| {
         let t = c.now();
-        to_next_second(t).min(c.len - t + END).max(0.05)
+        let step = next_drawing(t, c.len, crate::design::motion::system_reduced());
+        step.min(c.len - t + END).max(0.05)
     });
     let records = sh.recording.as_ref().map(|r| to_next_second(r.time()));
     plays.into_iter().chain(records).reduce(f32::min).map(Duration::from_secs_f32)
@@ -153,15 +194,54 @@ pub fn run(shared: &Entity<Shared>, cx: &mut App) {
     });
 }
 
+/// Whether recording `block` of `note` sounds now.
+pub(crate) fn sounds(sh: &Shared, note: DocId, block: BlockId) -> bool {
+    sh.clips.iter().any(|c| c.note == note && c.block == block && c.sound.is_some())
+}
+
+/// Whether any recording sounds now.
+pub(crate) fn any_sounds(sh: &Shared) -> bool {
+    sh.clips.iter().any(|c| c.sound.is_some())
+}
+
+/// Where recording `block` of `note` is, and whether it plays.
+pub(crate) fn view(sh: &Shared, note: DocId, block: BlockId) -> ClipView {
+    sh.clips.iter().find(|c| c.note == note && c.block == block).map(Clip::view).unwrap_or_default()
+}
+
+/// The clips `owner` started, but for `keep`, stop.
+pub(crate) fn drop_clips_of(shared: &Entity<Shared>, owner: EntityId, keep: Option<BlockId>, cx: &mut App) {
+    if shared.read(cx).clips.iter().any(|c| c.window == owner && Some(c.block) != keep) {
+        shared.update(cx, |sh, cx| {
+            sh.clips.retain(|c| c.window != owner || Some(c.block) == keep);
+            cx.notify();
+        });
+    }
+}
+
 /// A second has passed: the windows that show what plays or records are
 /// drawn again. What has ended is back at its start.
 fn tick(shared: &Entity<Shared>, cx: &mut App) {
     let notes = shared.update(cx, |sh, _| {
         let mut notes: Vec<DocId> = sh.recording.iter().map(|r| r.note()).collect();
+        let mut next = None;
         for c in sh.clips.iter_mut().filter(|c| c.sound.is_some()) {
             notes.push(c.note);
             if c.sound.as_ref().is_some_and(|s| !s.playing()) {
                 (c.sound, c.at) = (None, 0.);
+                next = c.then.take().map(|f| (f, c.note, c.editor, c.window));
+            }
+        }
+        if let Some((f, note, editor, window)) = next {
+            // Only what the note still has, as it was.
+            let there = sh.library.get(note).and_then(|d| Found::new(&d.blocks, f.block)).filter(|now| now.src == f.src);
+            if let Some(f) = there {
+                sh.clips.retain(|c| (c.note, c.block) != (note, f.block));
+                let mut c = Clip::new(note, f, (editor, window));
+                match c.play() {
+                    Ok(()) => sh.clips.push(c),
+                    Err(e) => eprintln!("learning-skills-app: a recording didn't play: {e}"),
+                }
             }
         }
         notes
@@ -199,30 +279,47 @@ impl Workspace {
                 return;
             }
             AudioAction::RecordAgain(block) => return self.record_again(block, cx),
-            AudioAction::Toggle(b) | AudioAction::Skip(b, _) | AudioAction::Seek { block: b, .. } => b,
+            AudioAction::AnotherTry(block) => return self.another_try(block, cx),
+            AudioAction::Toggle(b) | AudioAction::Skip(b, _) | AudioAction::Seek { block: b, .. } | AudioAction::Play(b) | AudioAction::Both(b, _) => b,
         };
         // Record Again runs into it: it doesn't play meanwhile.
         if self.recording_in(self.current, cx) == Some(block) {
             return;
         }
         let Some(note) = self.current else { return };
-        let Some((src, file, len)) = self.editor.read(cx).core.doc.blocks.iter().find(|b| b.id == block).and_then(|b| match &b.kind {
-            BlockKind::Audio { src, duration_s } => Some((src.clone(), crate::recording::clip_file(src)?, *duration_s)),
+        let owner = (self.editor.entity_id(), cx.entity_id());
+        let found = |b| Found::new(&self.editor.read(cx).core.doc.blocks, b);
+        let Some(clip) = found(block) else { return };
+        let then = match *action {
+            AudioAction::Both(_, last) => found(last),
             _ => None,
-        }) else {
-            return;
         };
-        let (editor, window) = (self.editor.entity_id(), cx.entity_id());
-        let (notes, failed) = self.shared.update(cx, |sh, _| {
-            let mut c = match sh.clips.iter().position(|c| c.note == note && c.block == block) {
+        if let Err(e) = self.act_on(note, clip, then, owner, action, cx) {
+            self.editor.update(cx, |ed, cx| ed.show_notice_with_details("This recording couldn\u{2019}t be played.".into(), e, cx));
+        }
+        if sounds(self.sh(cx), note, block) {
+            crate::video_window::hush(cx);
+        }
+    }
+
+    /// Recording `f` of `note` does `action`, for `owner` (a pane and its
+    /// window). What else plays is paused when it starts.
+    fn act_on(&mut self, note: DocId, f: Found, then: Option<Found>, owner: (EntityId, EntityId), action: &AudioAction, cx: &mut Context<Self>) -> Result<(), String> {
+        let (notes, done) = self.shared.update(cx, |sh, _| {
+            let was = sh.clips.iter().position(|c| c.note == note && c.block == f.block).map(|i| sh.clips.remove(i));
+            let mut c = match was.filter(|c| c.src == f.src) {
                 // Checked again just now: it plays what was checked.
-                Some(i) => Clip { file, ..sh.clips.remove(i) },
-                None => Clip { note, block, src, file, len, editor, window, at: 0., sound: None, held: false },
+                Some(c) => Clip { file: f.file, ..c },
+                None => Clip::new(note, f, owner),
             };
             let mut start = false;
             match *action {
                 AudioAction::Toggle(_) if c.sound.is_some() || c.held => c.pause(),
                 AudioAction::Toggle(_) => start = true,
+                AudioAction::Play(_) | AudioAction::Both(..) => {
+                    c.pause();
+                    (c.at, start) = (0., true);
+                }
                 AudioAction::Skip(_, by) => c.jump(c.now() + by),
                 AudioAction::Seek { to, done, .. } => {
                     if c.sound.is_some() {
@@ -235,27 +332,36 @@ impl Workspace {
                         (start, c.at) = (false, 0.);
                     }
                 }
-                AudioAction::StopRecording(_) | AudioAction::RecordAgain(_) => {}
+                AudioAction::StopRecording(_) | AudioAction::RecordAgain(_) | AudioAction::AnotherTry(_) => {}
             }
             let mut notes = vec![note];
-            let mut failed = None;
+            let mut done = Ok(());
             if start {
                 for other in sh.clips.iter_mut().filter(|c| c.sound.is_some()) {
                     other.pause();
                     notes.push(other.note);
                 }
-                (c.editor, c.window) = (editor, window);
-                failed = c.play().err();
+                ((c.editor, c.window), c.then) = (owner, then);
+                done = c.play();
             }
             if c.sound.is_some() || c.held || c.at > 0. {
                 sh.clips.push(c);
             }
-            (notes, failed)
+            (notes, done)
         });
-        if let Some(e) = failed {
-            self.editor.update(cx, |ed, cx| ed.show_notice_with_details("This recording couldn\u{2019}t be played.".into(), e, cx));
-        }
         self.clips_changed(notes, cx);
+        done
+    }
+
+    /// From the video window (`owner`): `action` on a recording of `note`,
+    /// whatever note is open. It's that window's once it starts there.
+    pub(crate) fn take_action(&mut self, owner: EntityId, note: DocId, block: BlockId, action: AudioAction, cx: &mut Context<Self>) -> Result<(), String> {
+        let failed = || "This recording couldn\u{2019}t be played.".to_string();
+        let found = self.lib(cx).get(note).and_then(|d| Found::new(&d.blocks, block));
+        self.act_on(note, found.ok_or_else(failed)?, None, (owner, owner), &action, cx).map_err(|e| {
+            eprintln!("learning-skills-app: a recording didn't play: {e}");
+            failed()
+        })
     }
 
     /// The microphone is about to be used: what plays is paused.
@@ -307,48 +413,7 @@ impl Workspace {
     /// `note`'s recordings, as their blocks are drawn.
     pub(crate) fn clip_views(&self, note: Option<DocId>, cx: &App) -> Vec<(BlockId, ClipView)> {
         let clips = self.sh(cx).clips.iter().filter(|c| Some(c.note) == note);
-        clips.map(|c| (c.block, ClipView { at: c.now(), playing: c.sound.is_some() || c.held, moving: c.sound.is_some() })).collect()
-    }
-}
-
-/// A steady move in the scene. GPUI counts every one from the app's start
-/// (`elapsed`), and it draws nothing at all of one whose place at its
-/// period's START is out of sight. So a period starts now, at the place
-/// it's at now.
-#[derive(Clone, Copy, Debug, PartialEq)]
-pub struct Glide {
-    pub period: Duration,
-    /// Points from where it is now to where it is at the period's end.
-    pub to: f32,
-}
-
-/// It goes on this long without a drawing; one comes within a second.
-const GLIDE: Duration = Duration::from_secs(8);
-
-impl Glide {
-    /// `speed` points a second. None just after the app started, when there
-    /// isn't a period long enough: the bar moves with each drawing then.
-    pub fn new(speed: f32, elapsed: Duration) -> Option<Self> {
-        if elapsed < Duration::from_secs(2) {
-            return None;
-        }
-        // A whole number of periods ends now.
-        let periods = (elapsed.as_nanos() / GLIDE.as_nanos()).max(1);
-        let period = Duration::from_nanos((elapsed.as_nanos() / periods) as u64);
-        Some(Self { period, to: speed * period.as_secs_f32() })
-    }
-
-    /// Where it starts and ends, with `x` where it is now.
-    fn places(self, x: f32) -> (f32, f32) {
-        (x, x + self.to)
-    }
-
-    /// The move, from `x`; drawn no oftener than it moves a pixel.
-    pub fn timed(self, x: f32, scale: f32) -> TimedTransformation {
-        let at = |x: f32| Transformation::translate(point(px(x), px(0.)));
-        let (start, end) = self.places(x);
-        let speed = (end - start) / self.period.as_secs_f32();
-        TimedTransformation::new(self.period).from(at(start)).to(at(end)).with_max_fps((speed * scale).clamp(1., 30.))
+        clips.map(|c| (c.block, c.view())).collect()
     }
 }
 

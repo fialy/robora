@@ -640,7 +640,7 @@ impl Editor {
                 let hit = l.hit.clone();
                 MenuItem::new(key, label).on_click(cx.listener(move |ed, _, _, cx| ed.open_link_from_menu(&hit, how, cx)))
             };
-            pop = pop.child(open("ctx-link-open", "Open", LinkOpen::Here, cx));
+            pop = pop.child(open("ctx-link-open", "Open", LinkOpen::Here, cx)).children(super::link_open::browser_row("ctx-link-browser", &l.hit, cx));
             if note {
                 pop = pop
                     .child(open("ctx-link-open-tab", "Open in New Tab", LinkOpen::Background, cx))

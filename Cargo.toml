@@ -8,8 +8,8 @@ license.workspace = true
 # is the GPUI-free tool contract for the in-app Claude Code agent. UI code
 # lives in this root crate.
 [workspace]
-members = ["crates/core", "crates/agent", "crates/speech", "crates/pictures", "crates/camera", "crates/pdf", "crates/store", "crates/sync", "crates/hub", "crates/net", "crates/requests", "crates/engine", "crates/packs"]
-default-members = [".", "crates/core", "crates/agent", "crates/speech", "crates/pictures", "crates/camera", "crates/pdf", "crates/store", "crates/sync", "crates/hub", "crates/net", "crates/requests", "crates/engine", "crates/packs"]
+members = ["crates/core", "crates/agent", "crates/speech", "crates/pictures", "crates/camera", "crates/pdf", "crates/video", "crates/lesson", "crates/store", "crates/sync", "crates/hub", "crates/net", "crates/requests", "crates/engine", "crates/packs"]
+default-members = [".", "crates/core", "crates/agent", "crates/speech", "crates/pictures", "crates/camera", "crates/pdf", "crates/video", "crates/lesson", "crates/store", "crates/sync", "crates/hub", "crates/net", "crates/requests", "crates/engine", "crates/packs"]
 
 # The licence of the Mac app and of every crate it is built from, named
 # once: each of them says `license.workspace = true`. A crate that isn't
@@ -35,6 +35,10 @@ learning_skills_pictures = { path = "crates/pictures", features = ["render"] }
 learning_skills_agent = { path = "crates/agent" }
 learning_skills_speech = { path = "crates/speech" }
 learning_skills_camera = { path = "crates/camera" }
+# A YouTube link in a note, played in a window of its own.
+learning_skills_video = { path = "crates/video" }
+# A page saved from claude.ai, in a window of its own.
+learning_skills_lesson = { path = "crates/lesson" }
 async-channel = "2"
 dirs = "7.0"
 rusqlite = { version = "0.43", features = ["bundled"] }
@@ -63,7 +67,7 @@ gpui = "0.3"
 # Export as PDF: a note's page printed by WebKit, offscreen (crates/pdf).
 learning_skills_pdf = { path = "crates/pdf" }
 objc2 = "0.6"
-objc2-foundation = { version = "=0.3.2", default-features = false, features = ["std", "NSArray", "NSRange", "NSString", "NSTextCheckingResult", "NSOrthography", "NSDictionary", "NSPathUtilities", "NSURL", "NSError", "NSDate", "NSDateFormatter", "NSFormatter", "NSData", "NSGeometry"] }
+objc2-foundation = { version = "=0.3.2", default-features = false, features = ["std", "NSArray", "NSBundle", "NSRange", "NSString", "NSTextCheckingResult", "NSOrthography", "NSDictionary", "NSPathUtilities", "NSURL", "NSError", "NSDate", "NSDateFormatter", "NSFormatter", "NSData", "NSGeometry"] }
 # NSApplication and NSImage: the Dock icon of a `cargo run` (`set_dock_icon`).
 objc2-app-kit = { version = "=0.3.2", default-features = false, features = ["std", "NSSpellChecker", "NSApplication", "NSEvent", "NSResponder", "NSImage", "NSWindow", "NSBitmapImageRep", "NSImageRep"] }
 # Reading a PDF he hands the AI (src/pdf.rs, in its helper process):

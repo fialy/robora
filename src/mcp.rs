@@ -296,6 +296,20 @@ fn tool_specs() -> Vec<Value> {
             }
         }),
         json!({
+            "name": "add_page",
+            "description": "Make a small interactive web page and put a link to it in a note; the user clicks the link and it opens in a window of the app. Use it when seeing or trying something explains an idea better than words (an animation, a simulation, something to drag or to practise with); for a still picture use add_svg, for text the note itself. The page is one complete HTML document with its CSS and JavaScript inline. It has no internet: no outside scripts, libraries, images or requests (only Google Fonts; pictures as inline SVG, canvas or data: URLs), and no alert, confirm, prompt, eval or form submission: show answers in the page. It can't see the notes or this chat, so put what it needs in it. Keep what the user types with localStorage: it's there the next time. It can ask Claude one thing at a time, after the app has asked the user: `const s = await window.claude.use('sample'); const v = await s.json('a question that says which JSON to answer with');` (plain text only; it throws {code}, 'not_granted' when the user says no, so the page must still work without). Keep it to one idea, readable in a window from 420 to 1160 points wide. A page can't be changed afterwards: make a new one.",
+            "inputSchema": {
+                "type": "object",
+                "properties": {
+                    "note": { "type": "string", "description": "id or slug of the note" },
+                    "title": { "type": "string", "description": "the link's text: what the page is, in a few words" },
+                    "html": { "type": "string", "description": "the whole document, <!DOCTYPE html> to </html>, with a <title> the same as `title`, at most 512 KB" },
+                    "after_block": { "type": "string", "description": "put the link after this block id; omit for the end of the note" }
+                },
+                "required": ["note", "title", "html"]
+            }
+        }),
+        json!({
             "name": "search",
             "description": "Grep over note titles and bodies. Case-insensitive substring match. Each hit brings up to 3 of its matching blocks, with their ids, for a small edit with insert_after_block or replace_block (a long block comes cut: read it with read_note).",
             "inputSchema": {
@@ -335,7 +349,7 @@ fn tool_specs() -> Vec<Value> {
 /// A tool call's reply content: text for every tool, text and pictures
 /// for `view_image`.
 /// The tools there are (`tool_specs`): the bridge takes no other name.
-pub(crate) const TOOLS: &[&str] = &["list_notes", "read_note", "write_note", "append_to_note", "insert_after_block", "replace_block", "create_note", "delete_note", "search", "view_image", "add_svg", "get_context", "list_commands", "run_command", crate::attachments::TOOL];
+pub(crate) const TOOLS: &[&str] = &["list_notes", "read_note", "write_note", "append_to_note", "insert_after_block", "replace_block", "create_note", "delete_note", "search", "view_image", "add_svg", "add_page", "get_context", "list_commands", "run_command", crate::attachments::TOOL];
 
 /// The tools that act on what a window shows: the app applies them with
 /// that window (`Workspace::apply_call`).
@@ -358,7 +372,8 @@ pub(crate) fn web_ok() -> bool {
 }
 
 /// One tool call on `lib`, in memory: the reply's parts. Nothing is read
-/// from or saved to disk here, except a drawing's file (`add_svg`); the
+/// from or saved to disk here, except a drawing's file (`add_svg`) and a
+/// page's (`add_page`); the
 /// caller saves what's marked changed. A note locked in `access` is, to
 /// every tool, a note that doesn't exist.
 pub(crate) fn apply(lib: &mut Library, cx: &Ctx, access: &AiAccess, name: &str, args: &Value) -> Result<Vec<Value>, String> {
@@ -369,6 +384,7 @@ pub(crate) fn apply(lib: &mut Library, cx: &Ctx, access: &AiAccess, name: &str, 
         // the files' list is the open chat's.
         crate::attachments::TOOL => Err(crate::attachments::ONLY_IN_APP.into()),
         "add_svg" => add_svg_in(lib, access, cx.assets, args),
+        "add_page" => text(add_page_in(lib, access, &pages_beside(cx.assets), args)),
         "list_notes" => text(list_notes(lib, access, args)),
         "read_note" => text(read_note(lib, access, args)),
         "write_note" => text(write_note(lib, access, args)),
@@ -437,6 +453,11 @@ pub(crate) fn plan(lib: &Library, access: &AiAccess, name: &str, args: &Value) -
         "add_svg" => {
             let (_, id) = note("note")?;
             Plan { effect: Effect::Edit, notes: vec![id], question: format!("Let the assistant add a drawing to \u{201C}{}\u{201D}?", title(id)) }
+        }
+        "add_page" => {
+            let (_, id) = note("note")?;
+            let page = page_of(args)?.0;
+            Plan { effect: Effect::Edit, notes: vec![id], question: format!("Let the assistant add the page \u{201C}{page}\u{201D} to \u{201C}{}\u{201D}?", title(id)) }
         }
         "create_note" => {
             let new = args["title"].as_str().unwrap_or("Untitled");
@@ -631,6 +652,8 @@ pub(crate) fn direct_in(conn: &rusqlite::Connection, cx: &Ctx, name: &str, args:
         .ok()
         .filter(|p| p.effect == learning_skills_core::ai_access::Effect::Edit)
         .map(|p| crate::ai_journal::Snapshot::take(&lib, &p.notes));
+    let pages = pages_beside(cx.assets);
+    let made = made_link(name, args).filter(|l| learning_skills_lesson::Saved::find(&pages, l).is_none());
     let mut out = match apply_checked(&mut lib, cx, &access, name, args, Asked::No)? {
         Outcome::Done(parts) => parts,
         Outcome::Ask(_) => return Err(OPEN_THE_APP.into()),
@@ -640,7 +663,13 @@ pub(crate) fn direct_in(conn: &rusqlite::Connection, cx: &Ctx, name: &str, args:
     let _ = persistence::take_unlinked_all();
     let saved = persistence::save_changes_in(conn, &mut lib, now_ts);
     let unlinked = persistence::take_unlinked_all().count();
-    saved.map_err(|e| format!("the change couldn't be saved: {e}"))?;
+    if let Err(e) = saved {
+        // A new page without its link goes too.
+        if let Some(link) = made {
+            learning_skills_lesson::Saved::take_back(&pages, &link);
+        }
+        return Err(format!("the change couldn't be saved: {e}"));
+    }
     // Nobody is shown a notice here, so the reply says it, after its own words.
     match unlinked {
         0 => {}
@@ -1531,6 +1560,75 @@ fn add_svg_in(lib: &mut Library, access: &AiAccess, assets: &std::path::Path, ar
     out.push(to_draw(&assets.join(&file), None));
     Ok(out)
 }
+
+/// The pages, beside `assets` in the data folder (`page_window`).
+fn pages_beside(assets: &std::path::Path) -> std::path::PathBuf {
+    assets.with_file_name(crate::page_window::PAGES)
+}
+
+/// `add_page`'s title and document, checked: refused before anyone is
+/// asked and before anything is written.
+fn page_of(args: &Value) -> Result<(String, &str), String> {
+    if !crate::page_window::can_open() {
+        return Err("this Mac can't open pages (it needs macOS 14); nothing was changed".into());
+    }
+    let title = args["title"].as_str().and_then(learning_skills_lesson::line).ok_or("title required")?;
+    let html = args["html"].as_str().ok_or("html required")?;
+    learning_skills_lesson::check(html).map_err(|e| format!("the page wasn't taken: {e}; nothing was changed"))?;
+    // The window and the page's questions go by the page's own title: the
+    // one that was agreed to.
+    if learning_skills_lesson::title(html).as_deref() != Some(title.as_str()) {
+        return Err(format!("the page wasn't taken: its <title> must be the same as `title` ({title}); nothing was changed"));
+    }
+    Ok((title, html))
+}
+
+/// The link `add_page` would make for these arguments.
+fn made_link(name: &str, args: &Value) -> Option<String> {
+    let (title, html) = (name == "add_page").then(|| page_of(args).ok())??;
+    Some(learning_skills_lesson::made_name(&title, &learning_skills_store::assets::sha256_hex(html.as_bytes())))
+}
+
+/// `add_page` on `lib`: the page in `pages`, and its link in the note, as
+/// one new block. The note and the place come first, so a page is never
+/// left without a link.
+fn add_page_in(lib: &mut Library, access: &AiAccess, pages: &std::path::Path, args: &Value) -> Result<String, String> {
+    use learning_skills_core::{Block, BlockId, BlockKind, Marks, RichText};
+    let note = match &args["note"] {
+        Value::String(s) => s.clone(),
+        Value::Number(n) => n.to_string(),
+        _ => return Err("note required (id or slug)".into()),
+    };
+    let after = match &args["after_block"] {
+        Value::Null => None,
+        Value::Number(n) => Some(n.as_u64().ok_or("after_block must be a block id")?),
+        Value::String(s) => Some(s.trim().parse::<u64>().map_err(|_| "after_block must be a block id")?),
+        _ => return Err("after_block must be a block id".into()),
+    };
+    let (title, html) = page_of(args)?;
+    let id = resolve_seen(lib, access, &note).ok_or_else(|| format!("no such note: {note}"))?;
+    let doc = lib.get(id).ok_or("doc gone")?;
+    if let Some(a) = after.filter(|&a| find_block(&doc.blocks, a).is_none()) {
+        return Err(format!("there's no block {a} in this note"));
+    }
+    let hash = learning_skills_store::assets::sha256_hex(html.as_bytes());
+    let (link, _) = learning_skills_lesson::Saved::make(pages, &title, html, &hash).map_err(|e| format!("the page couldn't be saved: {e}; nothing was changed"))?;
+    let doc = lib.get_mut(id).ok_or("doc gone")?;
+    let block = fresh_block_id(&doc.blocks);
+    let mut new = vec![Block::new(BlockId(block), BlockKind::Text)];
+    let mut text = RichText::default();
+    text.push(&title, Marks { link: Some(link.clone()), ..Default::default() });
+    new[0].text = text;
+    match after {
+        Some(a) => drop(insert_after(&mut doc.blocks, a, &mut new)),
+        None => doc.blocks.append(&mut new),
+    }
+    Ok(format!("Made the page and put its link \u{201C}{title}\u{201D} ({link}) in the note as block {block}. It opens when the user clicks the link; you can't see it, so tell them in a line what to try in it."))
+}
+
+#[cfg(test)]
+#[path = "mcp_page_tests.rs"]
+mod page_tests;
 
 #[cfg(test)]
 #[path = "mcp_trust_tests.rs"]

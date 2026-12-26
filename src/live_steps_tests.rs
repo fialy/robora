@@ -2089,6 +2089,7 @@ fn the_tools_that_had_no_words_have_them() {
         ("delete_note", "Deleting a note\u{2026}", "Deleted a note"),
         ("view_image", "Looking at a picture\u{2026}", "Looked at a picture"),
         ("add_svg", "Adding a drawing\u{2026}", "Added a drawing"),
+        ("add_page", "Making a page\u{2026}", "Made a page"),
         ("get_context", "Checking what\u{2019}s open\u{2026}", "Checked what\u{2019}s open"),
         ("list_commands", "Looking up commands\u{2026}", "Looked up commands"),
         ("run_command", "Running a command\u{2026}", "Ran a command"),

@@ -1285,6 +1285,14 @@ pub const GOES_WHERE_OPENROUTER: &str = "Requests to OpenRouter ask every provid
 /// `claude_bin::WEB_SETTINGS_ASK`). The model writes the search's words.
 pub const GOES_WHERE_WEB: &str =
     "A web search can carry words from your notes to the search provider. Web search is off until you turn it on, and then asks before each search unless you turn that off.";
+/// `video_window`: only a clicked link opens it. The web view keeps
+/// nothing (`learning_skills_video::Player`, a non-persistent store), and
+/// takes stay with the note (`Workspace::record_under`).
+pub const GOES_WHERE_YOUTUBE: &str = "A YouTube video played in Robora comes from YouTube, which sees your IP address and what you play. It gets none of your notes or recordings.";
+/// `page_window`: the sheet before a page's first question, and
+/// `learning_skills_lesson::rules`, the only two hosts a page reaches. The
+/// website's privacy page says the same.
+pub const GOES_WHERE_PAGES: &str = "An interactive page can\u{2019}t read your notes; what you write in it goes to Anthropic only if you say yes when the page wants to ask Claude, but it loads fonts from Google without asking, which shows Google your IP address, and a badly made page could put other text in that request.";
 /// `chat::claude_command`, `live::live_command`, `chat_name::command`: each
 /// passes `--no-session-persistence`, none resumes a session (`no_copy_tests`).
 pub const GOES_WHERE_CLAUDE: &str = "Claude Code on this Mac keeps no copy of the app\u{2019}s chats.";
@@ -2240,6 +2248,8 @@ fn section_body<H: SettingsHost>(h: &H, section: Section, window: &Window, cx: &
             #[cfg(feature = "openrouter")]
             block("OpenRouter", Some(GOES_WHERE_OPENROUTER)).debug_selector(|| "privacy-openrouter".into()).into_any_element(),
             block("Web search", Some(GOES_WHERE_WEB)).debug_selector(|| "privacy-web".into()).into_any_element(),
+            block("YouTube", Some(GOES_WHERE_YOUTUBE)).debug_selector(|| "privacy-youtube".into()).into_any_element(),
+            block("Interactive pages", Some(GOES_WHERE_PAGES)).debug_selector(|| "privacy-pages".into()).into_any_element(),
             block("Claude Code", Some(GOES_WHERE_CLAUDE)).debug_selector(|| "privacy-claude".into()).into_any_element(),
             block("Copying", Some(GOES_WHERE_COPY)).debug_selector(|| "privacy-copy".into()).into_any_element(),
             block("Time Machine", Some(GOES_WHERE_TIME_MACHINE)).debug_selector(|| "privacy-time-machine".into()).into_any_element(),
@@ -2248,7 +2258,7 @@ fn section_body<H: SettingsHost>(h: &H, section: Section, window: &Window, cx: &
             .into_iter()
             .map(Some)
             .collect(),
-            &[("Pictures", 1), ("Speech", 1), ("AI", 1), ("What goes where", if cfg!(feature = "openrouter") { 6 } else { 5 })],
+            &[("Pictures", 1), ("Speech", 1), ("AI", 1), ("What goes where", if cfg!(feature = "openrouter") { 8 } else { 7 })],
         ),
         Section::Account => {
             let ai = match v.provider {

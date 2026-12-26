@@ -1,0 +1,68 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline' https://www.youtube.com; frame-src https://www.youtube.com; style-src 'unsafe-inline'">
+<title></title>
+<style>
+html, body { margin: 0; height: 100%; overflow: hidden; background: #000; color: #eee; font: 15px -apple-system, sans-serif; }
+#player { display: block; width: 100%; height: 100%; border: 0; }
+#message { display: none; height: 100%; flex-direction: column; align-items: center; justify-content: center; text-align: center; padding: 0 24px; box-sizing: border-box; }
+#message.on { display: flex; }
+#message a { color: #8ab4f8; }
+</style>
+</head>
+<body>
+<div id="player"></div>
+<div id="message"><p id="words"></p><a href="{watch}">Open in Browser</a></div>
+<script>
+// The title is how the app knows whether it plays, and where it is
+// (`Player::now`): the page has no way to call the app.
+var player = null, ready = false, plays = false;
+// It plays by itself once it has loaded: a pause asked before then holds.
+var begun = false, hold = false;
+function control(what) {
+  if (!begun) hold = what === 'pauseVideo';
+  if (ready) player[what]();
+}
+function seek(to) { if (ready) player.seekTo(to, true); }
+function tell() {
+  var at = ready && player.getCurrentTime();
+  document.title = (plays ? '1 ' : '0 ') + (at || 0).toFixed(2);
+}
+setInterval(tell, 40);
+// In the player's place, never over it.
+function say(words) {
+  ready = plays = false;
+  var p = document.getElementById('player');
+  if (p) p.remove();
+  document.getElementById('words').textContent = words;
+  document.getElementById('message').className = 'on';
+}
+function onYouTubeIframeAPIReady() {
+  player = new YT.Player('player', {
+    width: '100%', height: '100%', videoId: '{id}',
+    playerVars: { autoplay: 1, playsinline: 1, fs: 0, start: {start}, origin: '{origin}' },
+    events: {
+      onReady: function () { ready = true; if (hold) player.pauseVideo(); else player.playVideo(); setTimeout(function () { hold = false; }, 1500); },
+      // 1 plays, 3 waits for more of the video.
+      onStateChange: function (e) {
+        if (e.data === 1) {
+          begun = true;
+          if (hold) { hold = false; player.pauseVideo(); return; }
+        }
+        plays = !hold && (e.data === 1 || e.data === 3);
+        tell();
+      },
+      onError: function (e) {
+        if (e.data === 101 || e.data === 150) say('The owner of this video doesn\u2019t let it play in other apps.');
+        else if (e.data === 100) say('This video was removed, or it\u2019s private.');
+        else say('This video couldn\u2019t be played (YouTube\u2019s error ' + Number(e.data) + ').');
+      }
+    }
+  });
+}
+</script>
+<script src="https://www.youtube.com/iframe_api" onerror="say('YouTube couldn\u2019t be reached. Check your internet connection.')"></script>
+</body>
+</html>
